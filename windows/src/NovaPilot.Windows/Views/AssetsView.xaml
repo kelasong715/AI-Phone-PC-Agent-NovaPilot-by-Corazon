@@ -1,0 +1,199 @@
+<UserControl x:Class="NovaPilot.Views.AssetsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI, Segoe UI"
+             Foreground="{StaticResource TextBrush}">
+    <Grid Margin="26,2,26,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="资源库" Style="{StaticResource PageTitle}"/>
+                <TextBlock Text="把常用资料、提示词、说明文档或图片素材存进来；对话时输入 @名称 引用，星控也能在任务中按需调用" Style="{StaticResource PageSubtitle}"/>
+            </StackPanel>
+            <Border Grid.Column="1" Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="13" Padding="12,7" VerticalAlignment="Top">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                    <TextBlock x:Name="AssetCountText" Text="0 项资源" FontSize="12" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左：资源列表 -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="12,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="我的资源" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Style="{StaticResource SecondaryButton}" Padding="9,5" Click="NewText_Click" ToolTip="新建文本资源">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="9" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="文本" FontSize="11.5" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource PrimaryButton}" Margin="5,0,0,0" Padding="9,5" Click="NewImage_Click" ToolTip="新建图片资源">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="图片" FontSize="11.5" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Grid.Row="1" Margin="0,9,0,8">
+                        <TextBox x:Name="SearchBox" Style="{StaticResource InputTextBox}" Height="36" Padding="10,7,10,7" TextChanged="SearchBox_TextChanged"/>
+                        <TextBlock x:Name="SearchPlaceholder" Text="搜索名称 / 分类 / 内容" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    </Grid>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,2,0,0">
+                        <StackPanel>
+                            <StackPanel x:Name="ResourcesPanel"/>
+                            <TextBlock x:Name="EmptyListText" Text="还没有资源。点上方「文本」或「图片」新建一项；之后在对话输入框点「引用资源」或输入 @名称 即可引用。" Style="{StaticResource CaptionText}" TextWrapping="Wrap" LineHeight="18" Margin="4,8,4,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- 右：编辑区 -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                <Grid>
+                    <StackPanel x:Name="EmptyEditorPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460" Margin="24">
+                        <Border Width="64" Height="64" CornerRadius="32" Background="#1A3FE9FF" HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="25" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="建立你的个人资源库" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                        <TextBlock Text="资源可以是文本资料（提示词模板、写作要求、常用信息、工作流程），也可以是图片素材（参考图、界面截图、设计稿）。" Foreground="{StaticResource SubTextBrush}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" LineHeight="21" Margin="0,8,0,0"/>
+                        <TextBlock Text="对话时输入 @资源名称，或在输入框点「引用资源」选择，星控会把对应内容带进任务；任务中它也可以自己用 use_asset 调用资源库里的资料。" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" LineHeight="19" Margin="0,10,0,0"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                            <Button Style="{StaticResource SecondaryButton}" Padding="14,9" Click="NewText_Click" Content="新建文本资源"/>
+                            <Button Style="{StaticResource PrimaryButton}" Padding="14,9" Margin="10,0,0,0" Click="NewImage_Click" Content="新建图片资源"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Grid x:Name="EditorRoot" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 固定头部 -->
+                        <StackPanel Grid.Row="0" Margin="20,15,20,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="EditorTitle" Text="新建文本资源" Style="{StaticResource SectionHeader}"/>
+                                    <TextBlock x:Name="EditorSubtitle" Text="资源保存后即可在对话里用 @名称 引用" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Border x:Name="KindBadge" Grid.Column="1" Background="#1A3FE9FF" BorderBrush="#443FE9FF" BorderThickness="1" CornerRadius="10" Padding="10,5" VerticalAlignment="Center">
+                                    <TextBlock x:Name="KindBadgeText" Text="文本资源" FontSize="11.5" Foreground="{StaticResource AccentBrush}"/>
+                                </Border>
+                            </Grid>
+                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,10,0,0"/>
+                        </StackPanel>
+
+                        <!-- 可滚动字段区 -->
+                        <ScrollViewer x:Name="EditorScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="20,12,20,8">
+                                <TextBlock Text="资源名称（对话中用 @名称 引用）" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="NameBox" Style="{StaticResource InputTextBox}" MaxLength="40" Height="38" TextChanged="EditorField_Changed"/>
+                                <TextBlock Text="例如：周报模板、海报文案要求、封面参考图。名称不能重复；最多 40 个字。" Style="{StaticResource CaptionText}" Margin="2,4,0,0"/>
+
+                                <TextBlock Text="分类 / 标签（可选）" Style="{StaticResource FieldLabel}" Margin="2,10,0,6"/>
+                                <TextBox x:Name="CategoryBox" Style="{StaticResource InputTextBox}" MaxLength="20" Height="38" TextChanged="EditorField_Changed"/>
+                                <TextBlock Text="例如：提示词、写作素材、工作流程、参考图片。方便搜索与整理。" Style="{StaticResource CaptionText}" Margin="2,4,0,0"/>
+
+                                <!-- 文本资源编辑区 -->
+                                <StackPanel x:Name="TextEditorPanel">
+                                    <Grid Margin="2,10,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="资源内容" Style="{StaticResource FieldLabel}" Margin="0"/>
+                                        <TextBlock x:Name="ContentCountText" Grid.Column="1" Text="0 / 20000" Style="{StaticResource CaptionText}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <TextBox x:Name="ContentBox" Style="{StaticResource MultilineInputTextBox}" Height="196" AcceptsReturn="True" TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto" SpellCheck.IsEnabled="False" FontSize="13.5" Padding="11,9" TextChanged="EditorField_Changed"/>
+                                    <TextBlock Text="这里写的文字会在用户 @本资源 时自动带入模型；模型也能在任务中按需读取。" Style="{StaticResource CaptionText}" Margin="2,4,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <!-- 图片资源编辑区 -->
+                                <StackPanel x:Name="ImageEditorPanel" Visibility="Collapsed">
+                                    <TextBlock Text="图片文件" Style="{StaticResource FieldLabel}" Margin="2,10,0,6"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ImagePathBox" Grid.Column="0" Style="{StaticResource InputTextBox}" Height="38" IsReadOnly="True"/>
+                                        <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Padding="12,7" Click="ChooseImage_Click" Content="选择图片…"/>
+                                    </Grid>
+                                    <TextBlock Text="支持 png / jpg / jpeg / webp / bmp / gif，单张不超过 12 MB；保存时复制到资源库数据目录，原文件移动后也不影响使用。" Style="{StaticResource CaptionText}" Margin="2,4,0,0" TextWrapping="Wrap"/>
+
+                                    <Border Margin="0,10,0,0" Height="132" CornerRadius="12" Background="#0E162A" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" ClipToBounds="True">
+                                        <Grid>
+                                            <Image x:Name="PreviewImage" Stretch="Uniform" Margin="6"/>
+                                            <TextBlock x:Name="PreviewPlaceholder" Text="尚未选择图片" Foreground="{StaticResource MutedBrush}" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="补充说明（可选）" Style="{StaticResource FieldLabel}" Margin="2,10,0,6"/>
+                                    <TextBox x:Name="ImageNoteBox" Style="{StaticResource MultilineInputTextBox}" Height="76" AcceptsReturn="True" TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto" SpellCheck.IsEnabled="False" FontSize="13.5" Padding="11,9" TextChanged="EditorField_Changed"/>
+                                    <TextBlock Text="可以写这张图的用途、要求或注意事项；模型看到图片时会同时收到这段说明。" Style="{StaticResource CaptionText}" Margin="2,4,0,0"/>
+                                </StackPanel>
+
+                                <TextBlock x:Name="ValidationText" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="2,8,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- 固定底部操作栏：始终可见，不用滚动找保存按钮 -->
+                        <Border Grid.Row="2" Background="#0CFFFFFF" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,10,20,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="SaveButton" Style="{StaticResource PrimaryButton}" Padding="18,8" Click="Save_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                            <TextBlock Text="保存资源" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="DeleteButton" Style="{StaticResource DangerButton}" Padding="14,8" Margin="10,0,0,0" Click="Delete_Click" Visibility="Collapsed" Content="删除资源"/>
+                                </StackPanel>
+                                <TextBlock x:Name="SavedHintText" Grid.Column="1" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Text=""/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

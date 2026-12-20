@@ -1,0 +1,294 @@
+<UserControl x:Class="NovaPilot.Views.ChatView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI, Segoe UI"
+             Foreground="{StaticResource TextBrush}"
+             AllowDrop="True" DragOver="ChatView_DragOver" Drop="ChatView_Drop">
+    <Grid Margin="26,2,26,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部标题 + 双模式切换 + 右上角接口切换 -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock x:Name="PageTitleText" Text="星控 Nova" Style="{StaticResource PageTitle}"/>
+                <TextBlock x:Name="PageSubtitleText" Text="工作模式：说出目标，可附带图片、引用资源库，星控会思考规划并操作 Windows 桌面一步步完成" Style="{StaticResource PageSubtitle}" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                    <RadioButton x:Name="ModeChatRadio" GroupName="AssistantMode" Style="{StaticResource ModeRadioButton}" Content="💬  对话模式" Tag="Chat" Margin="0,0,8,0" Padding="15,7" Checked="ModeRadio_Checked" ToolTip="只聊天、复盘任务、生成个人观察报告；不会操控电脑"/>
+                    <RadioButton x:Name="ModeWorkRadio" GroupName="AssistantMode" Style="{StaticResource ModeRadioButton}" Content="⚡  工作模式" Tag="Work" Margin="0,0,10,0" Padding="15,7" Checked="ModeRadio_Checked" ToolTip="星控可以观察屏幕、点鼠标、敲键盘、操作 Windows 桌面完成任务"/>
+                    <TextBlock x:Name="ModeDescriptionText" Text="可操控电脑，完成后还能和星控聊聊这次任务" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="330"/>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button x:Name="ProfilePillButton" Style="{StaticResource PillButton}" AutomationProperties.Name="切换接口" Click="ProfilePillButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="ProfilePillText" Text="DeepSeek 官方 · deepseek-flash" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="8,1,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="HistoryButton" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" AutomationProperties.Name="历史" Click="HistoryButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="历史" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NewChatButton" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" AutomationProperties.Name="新对话" Click="NewChatButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="NewChatButtonText" Text="新对话" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <Popup x:Name="ProfilePopup" PlacementTarget="{Binding ElementName=ProfilePillButton}" Placement="Bottom" VerticalOffset="8"
+                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                <Border Background="#F5131D33" BorderBrush="#3D5A7A9E" BorderThickness="1" CornerRadius="16" Padding="8" MinWidth="276" MaxWidth="350">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.55" Color="Black"/>
+                    </Border.Effect>
+                    <StackPanel x:Name="ProfilePopupPanel"/>
+                </Border>
+            </Popup>
+        </Grid>
+
+        <!-- 接口与执行状态卡 -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="16,11" Margin="0,0,0,10" CornerRadius="16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.5*"/>
+                    <ColumnDefinition Width="1.05*"/>
+                    <ColumnDefinition Width="1.05*"/>
+                    <ColumnDefinition Width="1.05*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                    <TextBlock Text="当前接口" Style="{StaticResource CaptionText}"/>
+                    <TextBlock x:Name="StatusProfileText" Text="接口 1 · deepseek-flash" FontSize="13.5" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                    <TextBlock Text="视觉模式" Style="{StaticResource CaptionText}"/>
+                    <TextBlock x:Name="StatusVisionText" Text="开启 · 附带截图" FontSize="13.5" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                    <TextBlock Text="执行步数" Style="{StaticResource CaptionText}"/>
+                    <TextBlock x:Name="StatusStepsText" Text="无上限 · 随时可停" FontSize="13.5" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3" Margin="0,0,10,0">
+                    <TextBlock Text="安全确认" Style="{StaticResource CaptionText}"/>
+                    <TextBlock x:Name="StatusSafetyText" Text="智能确认" FontSize="13.5" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button Grid.Column="4" Content="去设置" Style="{StaticResource SecondaryButton}" Padding="12,7" VerticalAlignment="Center" Click="GoSettingsButton_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- 示例指令：工作 / 对话分别显示 -->
+        <Grid Grid.Row="2" Margin="0,0,0,6">
+            <WrapPanel x:Name="WorkExamplesPanel" Margin="2,0,0,0">
+                <TextBlock Text="试试：" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,6"/>
+                <Button Style="{StaticResource ChipButton}" Content="打开记事本并输入「你好，星控 Nova」" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+                <Button Style="{StaticResource ChipButton}" Content="打开浏览器访问 deepseek.com" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+                <Button Style="{StaticResource ChipButton}" Content="看看当前屏幕，告诉我前台窗口是什么" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+                <Button Style="{StaticResource ChipButton}" Content="打开计算器算 128×64" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+                <Button Style="{StaticResource ChipButton}" Content="打开豆包帮我查一份资料并复制回来" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+            </WrapPanel>
+            <WrapPanel x:Name="ChatExamplesPanel" Margin="2,0,0,0" Visibility="Collapsed">
+                <TextBlock Text="可以这样聊：" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,6"/>
+                <Button Style="{StaticResource ChipButton}" Content="复盘一下刚才的任务，哪里可以更快？" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+                <Button Style="{StaticResource ChipButton}" Content="根据历史记录，说说你观察到的我的习惯" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+                <Button Style="{StaticResource ChipButton}" Content="帮我把刚才的步骤整理成一份操作清单" Padding="11,5" Margin="0,0,8,6" Click="SampleChip_Click"/>
+            </WrapPanel>
+        </Grid>
+
+        <!-- 消息区域 -->
+        <Border Grid.Row="3" Background="Transparent" Margin="0,0,0,8">
+            <Grid>
+                <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,4,8,4">
+                    <StackPanel x:Name="MessagesPanel"/>
+                </ScrollViewer>
+                <ScrollViewer x:Name="EmptyStateScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0" Margin="0,4,0,4">
+                <StackPanel x:Name="EmptyStatePanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="0,4,0,8">
+                    <!-- 工作模式空状态 -->
+                    <StackPanel x:Name="EmptyStateWorkContent">
+                        <Border Width="78" Height="78" CornerRadius="39" Background="{StaticResource PrimaryGradientBrush}" HorizontalAlignment="Center">
+                            <Border Width="68" Height="68" CornerRadius="34" Background="#0C1426" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="✦" FontSize="31" Foreground="#EAF7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Border>
+                        <TextBlock Text="让星控替你操作 Windows 桌面" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                        <TextBlock Text="发文字、发图片或输入 @资源名 都可以：星控会先思考计划，再看图、查资源、联网搜索或借用豆包等工具完成。默认无步数上限，悬浮条随时可暂停、补充指令或停止。"
+                                   Foreground="{StaticResource SubTextBrush}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" LineHeight="21" Margin="0,8,0,0"/>
+                        <WrapPanel HorizontalAlignment="Center" Margin="0,16,0,0">
+                            <Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="14" Padding="11,6" Margin="0,0,8,6">
+                                <TextBlock Text="图片 / 图片文件名识别" FontSize="11.5" Foreground="#C7D8F2"/>
+                            </Border>
+                            <Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="14" Padding="11,6" Margin="0,0,8,6">
+                                <TextBlock Text="个人资源库 @引用" FontSize="11.5" Foreground="#C7D8F2"/>
+                            </Border>
+                            <Border Background="#14FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="14" Padding="11,6" Margin="0,0,8,6">
+                                <TextBlock Text="会思考 · 联网搜索 · 借用外部工具" FontSize="11.5" Foreground="#C7D8F2"/>
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- 对话模式空状态（欢迎 + 长期记忆 + 个人观察报告） -->
+                    <StackPanel x:Name="EmptyStateChatContent" Visibility="Collapsed">
+                        <Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource PrimaryGradientBrush}" HorizontalAlignment="Center">
+                            <Border Width="38" Height="38" CornerRadius="19" Background="#0C1426" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="💬" FontSize="17" Foreground="#EAF7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Border>
+                        <TextBlock Text="和星控聊聊，不急着动手" FontSize="17.5" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                        <TextBlock Text="对话模式不操控电脑：可复盘任务、接受反馈、生成个人观察报告。"
+                                   Foreground="{StaticResource SubTextBrush}" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Center" LineHeight="18" Margin="0,4,0,0"/>
+
+                        <Button x:Name="ReportButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Padding="14,7" Margin="0,8,0,0" Click="ReportButton_Click" ToolTip="读取本机保存的历史对话与电脑操控记录，生成一份六段式个人观察报告；会新开一段对话，不修改工作记录">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="生成个人观察报告" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border x:Name="MemorySummaryCard" Background="#12FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="14" Padding="13,8" Margin="0,8,0,0">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock Text="星控的长期记忆" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="MemoryStatsText" Text="正在统计本机记忆…" FontSize="11.5" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="MemoryHintText" Text="对话 / 工作模式各保留最近 40 条会话，记忆只存在本机。" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" LineHeight="15" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- 输入区 -->
+        <Border Grid.Row="4" Style="{StaticResource CardBorder}" Padding="10,10,10,8" CornerRadius="18">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 暂停时的补充指令面板 -->
+                <Border x:Name="PausePanel" Grid.Row="0" Background="#14FFC857" BorderBrush="#55FFC857" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="2,0,2,8" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="任务已暂停 · 写一句补充指令再继续（可留空直接继续）" FontSize="12" Foreground="#FFE3A3" FontWeight="SemiBold"/>
+                        <Grid Margin="0,7,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SteerBox" Grid.Column="0" Style="{StaticResource InputTextBox}" Height="36" FontSize="12.5" Padding="10,7"
+                                     KeyDown="SteerBox_KeyDown" ToolTip="例如：换一种更快的办法、优先用快捷键、不要动那个窗口…"/>
+                            <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="继续执行" Padding="14,7" FontSize="12.5" Margin="8,0,0,0" Click="ResumeTaskButton_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 待发送图片预览 -->
+                <WrapPanel x:Name="PendingPanel" Grid.Row="1" Margin="2,0,2,8" Visibility="Collapsed"/>
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0">
+                        <TextBox x:Name="InputBox" Style="{StaticResource MultilineInputTextBox}" MinHeight="56" MaxHeight="150"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" SpellCheck.IsEnabled="False"
+                                 FontSize="14" Padding="12,10" KeyDown="InputBox_KeyDown" TextChanged="InputBox_TextChanged"/>
+                        <TextBlock x:Name="InputPlaceholder" Text="描述你的目标，例如「帮我把图片上的表格转成 Excel」「用豆包帮我查份资料」；输入 @ 引用资源库"
+                                   FontSize="13.5" Foreground="{StaticResource MutedBrush}" Margin="14,11,14,0" TextWrapping="Wrap"
+                                   VerticalAlignment="Top" IsHitTestVisible="False"/>
+                    </Grid>
+                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Bottom">
+                        <Button x:Name="SendButton" Style="{StaticResource PrimaryButton}" Padding="17,10" AutomationProperties.Name="发送" Click="SendButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE724;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="SendButtonText" Text="发送" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="PauseButton" Style="{StaticResource SecondaryButton}" Padding="13,9" Margin="0,0,0,0" AutomationProperties.Name="暂停任务" Visibility="Collapsed" Click="PauseButton_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="PauseButtonIcon" Text="&#xE769;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="PauseButtonText" Text="暂停" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="StopButton" Style="{StaticResource DangerButton}" Padding="16,9" Margin="7,0,0,0" AutomationProperties.Name="停止" Visibility="Collapsed" Click="StopButton_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE71A;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock x:Name="StopButtonText" Text="停止" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="3" Margin="2,7,2,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="AttachButton" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="12" AutomationProperties.Name="添加图片" Click="AttachImage_Click" ToolTip="选择图片附加到这条消息（也可直接把图片拖进窗口）">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="图片" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ReferenceButton" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="12" Margin="7,0,0,0" AutomationProperties.Name="引用资源" Click="ReferenceButton_Click" ToolTip="引用个人资源库中的资料或图片，插入 @资源名">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="引用资源" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock x:Name="InputHintText" Grid.Column="1" Text="Ctrl+Enter 发送 · Enter 换行 · 可拖入图片或直接写图片名 · F9 停止 / 暂停" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="10,0,0,0"/>
+                    <TextBlock x:Name="TaskIndicatorText" Grid.Column="2" Foreground="{StaticResource AccentBrush}" FontSize="11.5" Margin="10,0,0,0" MaxWidth="330" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </Grid>
+
+                <Popup x:Name="AssetRefPopup" PlacementTarget="{Binding ElementName=ReferenceButton}" Placement="Top" VerticalOffset="-8"
+                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Closed="AssetRefPopup_Closed">
+                    <Border Background="#F5131D33" BorderBrush="#3D5A7A9E" BorderThickness="1" CornerRadius="15" Padding="10" MinWidth="350" MaxWidth="500" Margin="8">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="24" ShadowDepth="5" Opacity="0.55" Color="Black"/>
+                        </Border.Effect>
+                        <StackPanel>
+                            <Grid Margin="2,2,2,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="引用资源库（点击插入 @名称）" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Style="{StaticResource MenuItemButton}" Padding="7,3" Click="ManageAssets_Click" ToolTip="打开资源库页面">
+                                    <TextBlock Text="管理资源库" FontSize="11.5" Foreground="{StaticResource AccentBrush}"/>
+                                </Button>
+                            </Grid>
+                            <TextBox x:Name="AssetSearchBox" Style="{StaticResource InputTextBox}" Height="34" Padding="10,6" FontSize="12.5" TextChanged="AssetSearchBox_TextChanged"/>
+                            <ScrollViewer MaxHeight="250" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,8,0,0">
+                                <StackPanel x:Name="AssetPopupPanel"/>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

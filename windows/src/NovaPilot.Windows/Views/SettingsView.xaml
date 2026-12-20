@@ -1,0 +1,287 @@
+<UserControl x:Class="NovaPilot.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI, Segoe UI"
+             Foreground="{StaticResource TextBrush}">
+    <Grid>
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="SettingsContent" Margin="26,2,26,28">
+                <TextBlock Text="设置" Style="{StaticResource PageTitle}"/>
+                <TextBlock Text="接入任意 OpenAI 兼容接口 · 最多 6 套配置 · API Key 只保存在本机（Windows DPAPI 加密）" Style="{StaticResource PageSubtitle}"/>
+
+                <Grid Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="238"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左：接口列表 -->
+                    <StackPanel Grid.Column="0">
+                        <Border Style="{StaticResource CardBorder}" Padding="12,14">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="接口列表" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="ProfileCountText" Grid.Column="1" Text="1 / 6" Style="{StaticResource CaptionText}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="最多 6 套，可自由备注；点选卡片后在右侧编辑。" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                                <StackPanel x:Name="ProfilesPanel" Margin="0,12,0,0"/>
+                                <Button x:Name="AddProfileButton" Style="{StaticResource SecondaryButton}" Margin="0,2,0,0" AutomationProperties.Name="添加新接口" Click="AddProfile_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock Text="添加新接口" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="14" Padding="12,10" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="小提示" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SubTextBrush}"/>
+                                <TextBlock Text="官方接口通常延迟更低、速度更快；中转站价格更低但延迟可能较高。可以在对话页右上角随时切换。" Style="{StaticResource CaptionText}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 右：编辑区 -->
+                    <StackPanel Grid.Column="2">
+                        <Border x:Name="EditorCard" Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock x:Name="EditorTitle" Text="编辑接口 1" Style="{StaticResource SectionHeader}"/>
+                                        <TextBlock x:Name="EditorSubtitle" Text="当前使用中" Style="{StaticResource CaptionText}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <Button x:Name="SetActiveButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Padding="12,7" VerticalAlignment="Center" Click="SetActiveButton_Click" Content="设为当前接口"/>
+                                </Grid>
+                                <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,12,0,12"/>
+
+                                <TextBlock Text="备注（自定义名称）" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RemarkBox" Style="{StaticResource InputTextBox}" MaxLength="24" Height="40" TextChanged="RemarkBox_TextChanged"/>
+                                <TextBlock x:Name="RemarkHintText" Text="留空时显示为「接口 N」；你可以自由填写，例如「官方极速」「中转便宜」。" Style="{StaticResource CaptionText}" Margin="2,5,0,0"/>
+
+                                <TextBlock Text="服务商预设" Style="{StaticResource FieldLabel}" Margin="2,12,0,6"/>
+                                <WrapPanel x:Name="ProviderChipsPanel"/>
+                                <TextBlock x:Name="ProviderHintText" Style="{StaticResource CaptionText}" Margin="2,0,0,0"/>
+
+                                <TextBlock Text="Base URL" Style="{StaticResource FieldLabel}" Margin="2,12,0,6"/>
+                                <TextBox x:Name="BaseUrlBox" Style="{StaticResource InputTextBox}" Height="40" TextChanged="BaseUrlBox_TextChanged"/>
+                                <TextBlock x:Name="EndpointHintText" Style="{StaticResource CaptionText}" Margin="2,5,0,0"/>
+
+                                <TextBlock Text="API Key" Style="{StaticResource FieldLabel}" Margin="2,12,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Grid.Column="0">
+                                        <PasswordBox x:Name="ApiKeyPasswordBox" Style="{StaticResource InputPasswordBox}" Height="40" PasswordChanged="ApiKeyPasswordBox_PasswordChanged"/>
+                                        <TextBox x:Name="ApiKeyPlainBox" Style="{StaticResource InputTextBox}" Height="40" Visibility="Collapsed" TextChanged="ApiKeyPlainBox_TextChanged"/>
+                                    </Grid>
+                                    <Button x:Name="ToggleKeyVisibilityButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Padding="12,8" Click="ToggleKeyVisibility_Click" Content="显示"/>
+                                </Grid>
+                                <TextBlock Text="只保存在本机，使用 Windows DPAPI 加密，不会上传到其它服务器。换电脑或换 Windows 用户后需要重新填写。" Style="{StaticResource CaptionText}" Margin="2,5,0,0"/>
+
+                                <TextBlock Text="模型名称" Style="{StaticResource FieldLabel}" Margin="2,12,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ModelBox" Grid.Column="0" Style="{StaticResource InputTextBox}" Height="40" TextChanged="ModelBox_TextChanged"/>
+                                    <Button x:Name="ScanModelsButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Padding="12,8" AutomationProperties.Name="一键扫描模型" Click="ScanModels_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock x:Name="ScanButtonText" Text="一键扫描模型" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Text="点选下方常见模型，或手动填写模型 ID；也可以扫描当前 API Key 可用的模型并点选填入。" Style="{StaticResource CaptionText}" Margin="2,5,0,0"/>
+                                <WrapPanel x:Name="ModelChipsPanel" Margin="0,9,0,0"/>
+
+                                <Border x:Name="ScanResultCard" Visibility="Collapsed" Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="11" Padding="11,9" Margin="0,4,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ScanResultIcon" Grid.Column="0" Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,2,9,0" VerticalAlignment="Top" Foreground="{StaticResource AccentBrush}"/>
+                                        <TextBlock x:Name="ScanResultText" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" LineHeight="18" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <Button x:Name="OpenScanPickerButton" Style="{StaticResource PrimaryButton}" Padding="11,6" FontSize="12" Click="OpenScanPicker_Click" Content="选择模型" Visibility="Collapsed"/>
+                                            <Button x:Name="CancelScanButton" Style="{StaticResource SecondaryButton}" Padding="10,6" FontSize="12" Click="CancelScanButton_Click" Content="取消" Visibility="Collapsed"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button x:Name="TestConnectionButton" Style="{StaticResource SecondaryButton}" Padding="13,8" AutomationProperties.Name="测试连接" Click="TestConnection_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                            <TextBlock x:Name="TestButtonText" Text="测试连接" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <Border x:Name="TestResultCard" Visibility="Collapsed" Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="11" Padding="11,9" Margin="0,8,0,0">
+                                    <TextBlock x:Name="TestResultText" FontSize="12.5" TextWrapping="Wrap" LineHeight="18"/>
+                                </Border>
+
+                                <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,14,0,14"/>
+                                <CheckBox x:Name="VisionCheckBox" Style="{StaticResource SwitchCheckBox}" Click="VisionCheckBox_Click">
+                                    <TextBlock Text="视觉模式：每步附带压缩截图。接口不支持图片输入时会自动关闭并降级为纯控件树模式。" TextWrapping="Wrap" MaxWidth="520" LineHeight="19"/>
+                                </CheckBox>
+
+                                <TextBlock Text="费用估算单价（可选，人民币元 / 每百万 Token）" Style="{StaticResource FieldLabel}" Margin="2,14,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="输入单价" Style="{StaticResource CaptionText}" Margin="2,0,0,4"/>
+                                        <TextBox x:Name="InputPriceBox" Style="{StaticResource InputTextBox}" Height="38" TextChanged="PriceBox_TextChanged" ToolTip="每百万输入 Token 的价格，例如 2 或 0.5；留空表示不估算费用"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="输出单价" Style="{StaticResource CaptionText}" Margin="2,0,0,4"/>
+                                        <TextBox x:Name="OutputPriceBox" Style="{StaticResource InputTextBox}" Height="38" TextChanged="PriceBox_TextChanged" ToolTip="每百万输出 Token 的价格，例如 8 或 1.5；留空表示不估算费用"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="只用于本机估算「用量统计」里的费用，不会随请求发送；不知道可以留空，费用显示为 ¥0.00。" Style="{StaticResource CaptionText}" Margin="2,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 执行与安全 -->
+                        <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Text="执行与安全" Style="{StaticResource SectionHeader}"/>
+                                <TextBlock Text="决定星控能走多远，以及什么时候先问你。" Style="{StaticResource CaptionText}" Margin="0,3,0,0"/>
+
+                                <TextBlock Text="操作确认模式" Style="{StaticResource FieldLabel}" Margin="2,14,0,6"/>
+                                <WrapPanel>
+                                    <RadioButton x:Name="ModeSmartRadio" GroupName="ConfirmMode" Style="{StaticResource ModeRadioButton}" Content="智能确认（推荐）" Tag="Smart" Checked="ConfirmMode_Checked"/>
+                                    <RadioButton x:Name="ModeAutoRadio" GroupName="ConfirmMode" Style="{StaticResource ModeRadioButton}" Content="全自动" Tag="Auto" Checked="ConfirmMode_Checked"/>
+                                    <RadioButton x:Name="ModeStrictRadio" GroupName="ConfirmMode" Style="{StaticResource ModeRadioButton}" Content="逐步确认" Tag="Strict" Checked="ConfirmMode_Checked"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="ConfirmSummaryText" Style="{StaticResource CaptionText}"/>
+
+                                <TextBlock Text="执行步数" Style="{StaticResource FieldLabel}" Margin="2,14,0,6"/>
+                                <CheckBox x:Name="UnlimitedStepsCheckBox" Style="{StaticResource SwitchCheckBox}" Click="UnlimitedSteps_Click">
+                                    <TextBlock Text="无上限执行（默认，持续执行直到完成、询问你或手动停止）" TextWrapping="Wrap" MaxWidth="520"/>
+                                </CheckBox>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="MaxStepsSlider" Grid.Column="0" Style="{StaticResource NovaSlider}" Minimum="5" Maximum="60" TickFrequency="5" IsSnapToTickEnabled="True" Value="60" ValueChanged="MaxStepsSlider_ValueChanged"/>
+                                    <TextBlock x:Name="MaxStepsValueText" Grid.Column="1" Width="92" TextAlignment="Right" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="关闭「无上限」后生效：最多执行多少步，达到上限会暂停并保留进度，你可以回复「继续」接着做。" Style="{StaticResource CaptionText}" Margin="2,2,0,0"/>
+
+                                <TextBlock Text="步进间隔" Style="{StaticResource FieldLabel}" Margin="2,14,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="StepDelaySlider" Grid.Column="0" Style="{StaticResource NovaSlider}" Minimum="0" Maximum="3000" TickFrequency="100" IsSnapToTickEnabled="True" Value="500" ValueChanged="StepDelaySlider_ValueChanged"/>
+                                    <TextBlock x:Name="StepDelayValueText" Grid.Column="1" Width="92" TextAlignment="Right" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="每步之后的最低停顿（设置为 0 时改用动作最短稳定时间：点击约 0.16 秒、打开应用约 0.8 秒）；默认 500 毫秒。" Style="{StaticResource CaptionText}" Margin="2,2,0,0"/>
+
+                                <TextBlock Text="请求超时" Style="{StaticResource FieldLabel}" Margin="2,14,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="TimeoutSlider" Grid.Column="0" Style="{StaticResource NovaSlider}" Minimum="15" Maximum="300" TickFrequency="15" IsSnapToTickEnabled="True" Value="90" ValueChanged="TimeoutSlider_ValueChanged"/>
+                                    <TextBlock x:Name="TimeoutValueText" Grid.Column="1" Width="92" TextAlignment="Right" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="单次模型请求的最长等待时间。中转站较慢时可调大，最大 300 秒。" Style="{StaticResource CaptionText}" Margin="2,2,0,0"/>
+
+                                <TextBlock Text="温度" Style="{StaticResource FieldLabel}" Margin="2,14,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="TempSlider" Grid.Column="0" Style="{StaticResource NovaSlider}" Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="0.2" ValueChanged="TempSlider_ValueChanged"/>
+                                    <TextBlock x:Name="TempValueText" Grid.Column="1" Width="92" TextAlignment="Right" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="越低越稳定，建议 0.0~0.3；部分推理模型会自动忽略该参数。" Style="{StaticResource CaptionText}" Margin="2,2,0,0"/>
+
+                                <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,14,0,14"/>
+                                <CheckBox x:Name="AutoMinimizeCheckBox" Style="{StaticResource SwitchCheckBox}" Click="AutoMinimizeCheckBox_Click">
+                                    <TextBlock Text="任务开始时自动最小化主窗口（推荐：避免截图拍到本程序，并让目标窗口获得焦点）" TextWrapping="Wrap" MaxWidth="520"/>
+                                </CheckBox>
+                                <CheckBox x:Name="AutoFailoverCheckBox" Style="{StaticResource SwitchCheckBox}" Margin="0,12,0,0" Click="AutoFailoverCheckBox_Click">
+                                    <TextBlock Text="额度/限流时自动切换备用接口（HTTP 401 / 402 / 403 / 429，例如官方 Key 用完自动换到中转；成功后记住新接口并提示）" TextWrapping="Wrap" MaxWidth="560"/>
+                                </CheckBox>
+                                <TextBlock Text="只会在已配置完整（有地址、Key、模型）的备用接口中按顺序尝试；图片/视觉任务会跳过关闭视觉的接口。网络超时、5xx 等普通错误仍按原接口重试。" Style="{StaticResource CaptionText}" Margin="2,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 用量统计 -->
+                        <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="用量统计" Style="{StaticResource SectionHeader}"/>
+                                        <TextBlock Text="按接口累计模型调用次数、Token 与估算费用；只保存在本机，不记录对话内容或 API Key。" Style="{StaticResource CaptionText}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource SecondaryButton}" Padding="11,6" FontSize="12" Click="RefreshUsage_Click" Content="刷新"/>
+                                        <Button Style="{StaticResource SecondaryButton}" Padding="11,6" FontSize="12" Margin="7,0,0,0" Click="ResetAllUsage_Click" Content="清零全部"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel x:Name="UsagePanel" Margin="0,12,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 保存栏 -->
+                        <Border x:Name="SaveBar" Style="{StaticResource CardBorder}" Margin="0,14,0,0" Padding="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SaveHintText" Text="所有设置已保存" FontSize="13.5" FontWeight="SemiBold"/>
+                                    <TextBlock Text="修改后记得点击保存。API Key 只会加密保存在本机。" Style="{StaticResource CaptionText}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Button x:Name="SaveSettingsButton" Grid.Column="1" Style="{StaticResource PrimaryButton}" Padding="18,10" AutomationProperties.Name="保存设置" Click="SaveSettings_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock Text="保存设置" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border x:Name="TaskLockBanner" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,10,0,0"
+                Background="#F23A1D2C" BorderBrush="#77FF6B82" BorderThickness="1" CornerRadius="12" Padding="16,9">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource DangerBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="任务执行中，设置暂不可修改；任务结束后可继续编辑。" FontSize="12.5" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "ci"
+  - package-ecosystem: "nuget"
+    directory: "/windows"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "windows"
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "android"

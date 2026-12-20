@@ -1,0 +1,72 @@
+name: Bug 反馈
+description: 报告星控 Nova 在 Windows 或 Android 上的异常行为
+title: "[Bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请确认：**不要粘贴 API Key、DPAPI/Keystore 密文、签名文件、含个人信息的截图**。涉及安全漏洞请按 SECURITY.md 私下报告。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台
+      options:
+        - Windows
+        - Android
+        - 双端都有
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      placeholder: "例如 Windows v1.7.0 / Android v1.6.1"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: 系统环境
+      placeholder: "例如 Windows 11 23H2 2560x1600 @150% / 荣耀手机 Android 15"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: 使用的模型与接口类型
+      placeholder: "例如官方 DeepSeek deepseek-chat / 第三方中转，不要填 Key 和完整私有 URL"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 请描述任务目标、助手实际做了什么、你期望它做什么；可附步骤摘要或脱敏截图。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 越具体越好，包括任务原文、是否上传图片/引用资源库、是否中途暂停或补充指令。
+      placeholder: |
+        1. 打开……
+        2. 发送任务「……」
+        3. 观察到……
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志或报错（可选，务必脱敏）
+      description: Windows 的 error.log 片段、步骤里的 decision_guard/等待成功/落点反馈等；不要包含完整数据目录路径中的用户名或任何密钥。
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已确认内容中不包含 API Key、签名文件、个人隐私截图或他人隐私数据
+          required: true
+        - label: 我已搜索过已有 Issue，没有重复反馈
+          required: true

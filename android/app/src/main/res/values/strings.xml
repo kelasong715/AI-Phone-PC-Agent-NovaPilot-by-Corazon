@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">星控 Nova</string>
+    <string name="accessibility_service_label">星控 Nova</string>
+    <string name="accessibility_service_description">用于读取当前屏幕上的控件文字与位置，并代替你执行点击、滑动、输入等操作。只有在你在「星控 Nova」中发起任务后才会读取屏幕，敏感操作会先征求你的确认。</string>
+</resources>

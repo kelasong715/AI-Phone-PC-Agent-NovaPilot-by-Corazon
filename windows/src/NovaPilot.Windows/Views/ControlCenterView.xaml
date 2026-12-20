@@ -1,0 +1,129 @@
+<UserControl x:Class="NovaPilot.Views.ControlCenterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI, Segoe UI"
+             Foreground="{StaticResource TextBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="26,2,26,28">
+            <TextBlock Text="操控中心" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="查看当前接口、桌面环境与自动化能力，了解能做什么以及哪些界面不能操作" Style="{StaticResource PageSubtitle}"/>
+
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.04*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左列 -->
+                <StackPanel Grid.Column="0">
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="当前接口" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="对话与每一步操作都会使用这套配置" Style="{StaticResource CaptionText}" Margin="0,3,0,10"/>
+                            <TextBlock Text="名称" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="ProfileNameText" Text="接口 1" FontSize="13.5" FontWeight="SemiBold" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Text="服务商 / 模型" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="ModelText" Text="DeepSeek 官方 · deepseek-flash" FontSize="13" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Text="对话接口地址" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="EndpointText" Text="https://api.deepseek.com/v1/chat/completions" FontSize="12" Foreground="{StaticResource SubTextBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                    <TextBlock Text="API Key" Style="{StaticResource CaptionText}"/>
+                                    <TextBlock x:Name="KeyStatusText" Text="已配置" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="视觉模式" Style="{StaticResource CaptionText}"/>
+                                    <TextBlock x:Name="VisionStatusText" Text="开启" FontSize="12.5" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                            <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,14,0,0" Padding="13,8" Click="OpenSettings_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock Text="管理接口与设置" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="桌面环境" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="当前 Windows 会话与屏幕信息" Style="{StaticResource CaptionText}" Margin="0,3,0,10"/>
+                            <TextBlock Text="虚拟屏幕" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="ScreenText" Text="1920×1080" FontSize="13" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Text="管理员权限" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="AdminText" Text="否" FontSize="13" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Text="全局停止热键" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="HotkeyText" Text="F9" FontSize="13" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Text="系统与运行时" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="OsText" Text="Windows · .NET 8" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Text="数据目录" Style="{StaticResource CaptionText}"/>
+                            <TextBlock x:Name="DataDirText" Text="data" FontSize="12" Foreground="{StaticResource SubTextBrush}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                            <WrapPanel>
+                                <Button x:Name="TestCaptureButton" Style="{StaticResource SecondaryButton}" Padding="13,8" Margin="0,0,8,8" Click="TestCapture_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock x:Name="TestCaptureButtonText" Text="测试截图" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource SecondaryButton}" Padding="13,8" Margin="0,0,0,8" Click="OpenDataDir_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock Text="打开数据目录" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                            <TextBlock x:Name="CaptureStatusText" Style="{StaticResource CaptionText}" Margin="0,0,0,0"/>
+                            <Border x:Name="PreviewBorder" Visibility="Collapsed" Background="#080F1E" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="12" Padding="4" Margin="0,9,0,0">
+                                <Image x:Name="ScreenshotImage" Height="180" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 右列 -->
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="桌面控制能力" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="与 Android 版对应的核心能力，全部在本机执行" Style="{StaticResource CaptionText}" Margin="0,3,0,12"/>
+                            <TextBlock Text="✓ 屏幕观察：GDI 截取整个虚拟桌面（多显示器）+ 前台窗口与 UI 自动化控件树" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓ 鼠标控制：单击 / 右键 / 中键 / 多次连点（最多 20 次）/ 拖拽 / 滚轮" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓ 键盘输入：组合键（Ctrl+A、Alt+Tab、Win+R 等）与 Unicode 中文文本" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓ UI 自动化：通过可见文字查找并点击控件（click_text），比盲点坐标更稳定" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓ 启动应用与网址：open_app 支持 exe 名称、路径和 ms-settings: 等协议；open_url 仅允许 http/https" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓ 多套接口：最多 6 套 OpenAI 兼容接口，自定义备注，右上角一键切换，支持扫描模型与测试连接" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,8"/>
+                            <TextBlock Text="✓ 无上限执行：默认不限制步数，持续执行直到完成、向你提问或手动停止；也可在设置中改为 5~60 步上限" FontSize="12.5" TextWrapping="Wrap" LineHeight="19"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="使用边界与安全提示" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="开始任务前请先了解以下限制，避免误操作" Style="{StaticResource CaptionText}" Margin="0,3,0,12"/>
+                            <TextBlock Text="• 无法操作 UAC 提权确认窗口、Windows 锁屏/登录界面和安全桌面。如需操控以管理员身份运行的程序，请右键以管理员身份运行星控 Nova。" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,9" Foreground="{StaticResource SubTextBrush}"/>
+                            <TextBlock Text="• 模拟输入是真实的鼠标键盘操作。任务执行期间请不要同时抢鼠标键盘；开始前建议先保存正在编辑的文档。" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,9" Foreground="{StaticResource SubTextBrush}"/>
+                            <TextBlock Text="• 默认「智能确认」会在支付/银行/密码等敏感窗口、危险快捷键、系统工具和不安全网址前弹出确认。高风险任务建议使用「逐步确认」。" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,9" Foreground="{StaticResource SubTextBrush}"/>
+                            <TextBlock Text="• 任务开始时主窗口会自动最小化（可在设置关闭），屏幕顶部会出现悬浮控制条，随时可点「停止」或按 F9 停止任务。" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,9" Foreground="{StaticResource SubTextBrush}"/>
+                            <TextBlock Text="• 截图与当前任务上下文会发送给你配置的模型接口；API Key 使用 Windows DPAPI 仅当前用户可解密。请勿在网银、密码管理器等敏感界面让模型读取屏幕。" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,9" Foreground="{StaticResource SubTextBrush}"/>
+                            <TextBlock Text="• 部分游戏或带反作弊的软件会拦截模拟输入；星控 Nova 不是外挂，请遵守游戏规则与相关服务条款。" FontSize="12.5" TextWrapping="Wrap" LineHeight="19" Foreground="{StaticResource SubTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="关于" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="星控 Nova · Windows 桌面版 v1.7.0" FontSize="13" Margin="0,6,0,0"/>
+                            <TextBlock Text="与 Android 版 v1.4.0 功能对应：多套接口与自定义备注、一键扫描模型并点选填入、官方 DeepSeek 默认只需填写 API Key、无上限步数与随时停止、多次点击动作。基于 .NET 8 + WPF 构建。" Style="{StaticResource CaptionText}" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
