@@ -1,16 +1,23 @@
-# 星控 Nova（NovaPilot）
+# AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作
 
 <p align="center">
-  <img src="docs/assets/nova.png" width="112" alt="NovaPilot 图标" />
+  <img src="docs/assets/nova.png" width="112" alt="NovaPilot AI 手机 / 电脑操控助手图标" />
 </p>
 
 <p align="center">
-  <strong>让 AI 看懂屏幕、动手操作，并在动手前先想清楚。</strong><br/>
-  一套由个人开发者维护的 Windows + Android 双端 AI 桌面/手机操控助手。
+  <strong>让 AI 看懂屏幕、动手操作 Android 手机和 Windows 电脑，并在动手前先想清楚。</strong><br/>
+  一个开源的 AI 手机 / 电脑操控助手（AI Agent）<br/>
+  作者：<strong>柯拉松（Corazon）</strong> · 项目又名：星控 Nova
 </p>
 
-星控 Nova 可以把你的自然语言任务拆成「观察屏幕 → 理解控件 → 点击/输入/等待 → 核对结果 → 出错换方法」的执行闭环。它不绑定单一模型服务：内置官方 DeepSeek 默认配置，也支持多套 OpenAI 兼容 API 配置随时切换、扫描模型列表、填写自定义备注。
+> **一句话看懂**：NovaPilot（AI 手机 / 电脑操控助手）可以替你操作 **Android 手机 + Windows 电脑**。你用自然语言说出任务，它会先看屏幕、理解控件，再决定「点哪里、输入什么、何时等待」，最后真正执行点击、滑动与键盘输入；遇到问题还会思考换方法。
+>
+> 英文简介：**NovaPilot — an open-source AI agent that observes and operates Android phones and Windows PCs, created by Corazon (柯拉松).**
 
+NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点击/输入/等待 → 核对结果 → 出错换方法」的执行闭环。它不绑定单一模型服务：内置官方 DeepSeek 默认配置，也支持多套 OpenAI 兼容 API 配置随时切换、扫描模型列表、填写自定义备注。
+
+> 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
+>
 > 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写、63 项自动化测试与启动冒烟；**Android v1.6.1** 保持上一稳定版。v1.7.0 的通用判别策略已整理在 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，供 Android 后续同步。详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
@@ -39,9 +46,9 @@ Windows v1.7.0 新增能力（自动校准、重复动作阻止、联合界面�
 
 ### 普通用户
 
-1. 在仓库的 **Releases** 页面下载 Windows 压缩包（上架后由维护者上传；当前交付包在本地 `NovaPilot-Windows-1.7.0-win-x64.zip`）。
+1. 在仓库的 [Releases](https://github.com/kelasong715/AI-Phone-PC-Agent-NovaPilot-by-Corazon/releases) 页面下载 Windows 压缩包 `NovaPilot-Windows-1.7.0-win-x64.zip`；校验值见 `SHA256SUMS.txt`。
 2. Windows 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64，框架依赖发布，未内置运行时）。
-3. 解压后运行 `NovaPilot.exe`；安卓端安装 APK 并开启无障碍服务与悬浮窗权限。
+3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端安装 APK 并开启无障碍服务与悬浮窗权限。
 4. 进入「设置」，API 默认使用 **DeepSeek 官方接口** `https://api.deepseek.com/v1`；填入你自己的 API Key，点击「测试连接」或「扫描模型」选择模型，保存即可。
 
 ### 从源码构建
@@ -125,9 +132,11 @@ cd android
 - [x] CI 工作流（Windows 构建+测试、Android 单元测试）
 - [x] `.gitignore` 排除构建产物、日志、本机数据与签名材料
 - [x] `LICENSE` / `CHANGELOG` / `SECURITY` / `CONTRIBUTING` / Issue & PR 模板
-- [ ] 维护者登录 GitHub 创建远端并推送（本仓库当前为本地准备状态）
-- [ ] 建立首个 Release，上传 Windows 应用包/源码包与 SHA-256 校验值
+- [x] 由柯拉松（Corazon）创建 GitHub 仓库并推送 `main` 分支
+- [x] 建立 Release：`windows-v1.7.0`，上传 Windows 应用包/源码包与 SHA-256 校验值
 
-## 许可证
+## 作者与许可证
 
-[MIT](LICENSE) © 2026 NovaPilot contributors
+**柯拉松（Corazon）** — 独立开发者，项目创建者与维护者。
+
+[MIT](LICENSE) © 2026 柯拉松（Corazon）

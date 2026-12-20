@@ -1,11 +1,12 @@
-# 星控 Nova（NovaPilot）
+# AI 手机操控助手（NovaPilot）· Android 版｜柯拉松（Corazon）制作
 
-星控 Nova 是一款面向 Android 手机（Android 8.0 及以上）的「手机操控型 AI 助手」，思路类似 ChatGPT 的 Computer Use。v1.6.0 起它分成两种模式：
+AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：柯拉松 / Corazon）是一款面向 Android 手机（Android 8.0 及以上）的「手机操控型 AI 助手」，思路类似 ChatGPT 的 Computer Use。v1.6.0 起它分成两种模式：
 
 - **工作模式**：你用中文说出任务，它读取屏幕内容、调用你配置的 OpenAI 兼容大模型 API 规划步骤，再通过 Android 无障碍服务代替你完成点击、长按、滑动、连续点击、多指组合手势、输入、返回、打开应用或网页等操作，并把每一步过程记在本地。
 - **对话模式**：不操控手机、不读取实时屏幕，只负责陪你聊天、复盘刚才的任务、基于历史聊天和手机操控记录生成「个人观察报告」，并可以继续追问。
 
-- 应用中文名：星控 Nova
+- 项目展示名：AI 手机操控助手（NovaPilot）｜柯拉松（Corazon）制作
+- 应用内显示名 / 旧称：星控 Nova
 - 工程名：NovaPilot
 - 包名：`com.novapilot.agent`（debug 版为 `com.novapilot.agent.debug`，可与正式版共存）
 - 版本：1.6.1（versionCode 10）

@@ -1,6 +1,7 @@
-# 星控 Nova Windows v1.7.0 发布说明
+# AI 电脑操控助手（NovaPilot）Windows v1.7.0 发布说明｜柯拉松（Corazon）制作
 
-> 建议标签：`windows-v1.7.0`  
+> 作者：柯拉松（Corazon）  
+> 标签：`windows-v1.7.0`  
 > 说明：Android 当前稳定版仍为 v1.6.1（本仓库 Android 工程已附 v1.6.1 源码与测试）。
 
 ## 本版重点：决策逻辑重写
