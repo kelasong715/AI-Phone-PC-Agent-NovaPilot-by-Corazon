@@ -3,18 +3,31 @@ package com.novapilot.agent.core
 import java.util.UUID
 import kotlin.math.roundToInt
 
-/** 实时互动模式的两种模型接入路线。 */
+/**
+ * 实时互动的模型接入方式。
+ * v1.8.1 起只使用正常 OpenAI 兼容 API（COMPAT）；REALTIME 仅为兼容旧版本已保存的设置而保留，
+ * 读取后会被 [AppSettings.sanitized] 统一归一为 COMPAT，界面不再提供 Realtime Key 配置入口。
+ */
 enum class LiveTransportMode(val label: String, val shortLabel: String, val summary: String) {
     COMPAT(
-        "兼容极速",
-        "极速",
-        "使用当前选中的 OpenAI 兼容接口与视觉模型，缩短停顿并支持随时打断，不需要额外配置。"
+        "正常 API",
+        "正常API",
+        "直接使用当前选中的 OpenAI 兼容接口与视觉模型，不需要额外配置 Realtime Key。"
     ),
     REALTIME(
-        "原生实时",
-        "实时",
-        "使用 OpenAI Realtime 类 WebSocket 接口：常驻连接、流式返回决策、逐帧回传屏幕截图，适合低延迟连续操控。"
+        "旧版实时（已停用）",
+        "已停用",
+        "v1.8.1 起实时互动统一使用正常 API，旧的 Realtime 设置不再生效。"
     )
+}
+
+/** 动效状态：待机 / 倾听（含播报）/ 干活（连接、思考、执行统一为一套干活动效）/ 暂停 / 出错。 */
+enum class LiveVisualMode {
+    IDLE,
+    LISTENING,
+    WORKING,
+    PAUSED,
+    ERROR
 }
 
 enum class LivePhase(val label: String) {
@@ -140,16 +153,100 @@ data class LiveUiState(
     val isListening: Boolean get() = active && phase == LivePhase.LISTENING
     val canInterrupt: Boolean
         get() = active && (phase == LivePhase.THINKING || phase == LivePhase.ACTING || phase == LivePhase.CONNECTING)
+    /** 界面动效只区分两种主状态：倾听（蓝色声波/涟漪）与干活（高速星环/扫描）；暂停、出错、待机各自静态变体。 */
+    val visualMode: LiveVisualMode
+        get() = when {
+            !active -> LiveVisualMode.IDLE
+            paused || phase == LivePhase.PAUSED -> LiveVisualMode.PAUSED
+            phase == LivePhase.ERROR -> LiveVisualMode.ERROR
+            phase == LivePhase.LISTENING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
+            else -> LiveVisualMode.WORKING
+        }
     val overlayTitle: String
         get() = when (phase) {
             LivePhase.IDLE -> "实时互动待机"
-            LivePhase.CONNECTING -> "正在连接实时模型…"
+            LivePhase.CONNECTING -> "正在连接模型…"
             LivePhase.LISTENING -> if (speaking) "正在播报…" else if (micMuted || !micEnabled) "等待文字指令" else "正在听你说…"
             LivePhase.THINKING -> "正在看屏幕并思考…"
             LivePhase.ACTING -> currentAction.ifBlank { "正在执行动作…" }
             LivePhase.PAUSED -> "已暂停，点击继续或直接说话"
             LivePhase.ERROR -> "需要处理：${error.ifBlank { "运行出错" }}"
         }
+}
+
+data class LiveSettlePlan(
+    val baseDelayMs: Long,
+    val pollIntervalMs: Long,
+    val maxWaitMs: Long,
+    val settleTailMs: Long
+) {
+    val shouldPoll: Boolean get() = pollIntervalMs > 0 && maxWaitMs > baseDelayMs
+}
+
+/**
+ * 实时干活动效背后的「思考闭环」优化器（纯 Kotlin、可单测）：
+ * - 缩短传给正常 API 的步骤历史与工具反馈，减少每轮输入 token 与等待；
+ * - 动作执行后不等固定长延迟，而是短等 + 盯控件树变化，变化即停、把新界面立刻交给模型；
+ * - 瞬时网络错误使用更短的退避重试，让实时会话不长时间卡住。
+ */
+object LiveStepOptimizer {
+    const val MAX_STEP_LOG_ENTRIES = 8
+    const val MAX_STEP_LOG_LINE_CHARS = 150
+    const val MAX_FEEDBACK_CHARS = 2600
+    const val POLL_INTERVAL_MS = 55L
+    const val SETTLE_TAIL_MS = 45L
+
+    fun compactStepLog(
+        lines: List<String>,
+        maxEntries: Int = MAX_STEP_LOG_ENTRIES,
+        maxLineChars: Int = MAX_STEP_LOG_LINE_CHARS
+    ): List<String> {
+        if (lines.isEmpty() || maxEntries <= 0 || maxLineChars <= 0) return emptyList()
+        return lines.takeLast(maxEntries).map { raw ->
+            val clean = raw.replace(Regex("\\s+"), " ").trim()
+            if (clean.length <= maxLineChars) clean else clean.take(maxLineChars - 1) + "…"
+        }
+    }
+
+    fun compactFeedback(text: String?, maxChars: Int = MAX_FEEDBACK_CHARS): String? {
+        val clean = text?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        return if (clean.length <= maxChars) clean else clean.take(maxChars - 1) + "…"
+    }
+
+    /**
+     * 动作执行后的实时稳定计划：
+     * - 高频轻动作只给极短起始等待，然后每 55ms 查看一次控件树，发现变化后再留 45ms 尾停顿；
+     * - 打开应用/网页给较长上限，其他动作 360~420ms 封顶，避免傻等；
+     * - wait / 工具 / 标注不轮询。
+     */
+    fun settlePlan(action: AgentAction, configuredStepDelayMs: Long): LiveSettlePlan {
+        val cap = configuredStepDelayMs.coerceAtLeast(0L)
+        fun plan(base: Long, maxWait: Long): LiveSettlePlan {
+            val baseMs = minOf(base, cap)
+            val maxMs = maxOf(baseMs, maxWait)
+            return LiveSettlePlan(
+                baseDelayMs = baseMs,
+                pollIntervalMs = POLL_INTERVAL_MS,
+                maxWaitMs = maxMs,
+                settleTailMs = SETTLE_TAIL_MS
+            )
+        }
+        return when (action) {
+            is AgentAction.OpenApp, is AgentAction.OpenUrl -> plan(120L, 720L)
+            AgentAction.PressBack, AgentAction.PressHome, AgentAction.PressRecents -> plan(80L, 420L)
+            AgentAction.Notifications, AgentAction.QuickSettings -> plan(80L, 420L)
+            is AgentAction.Swipe, is AgentAction.Scroll -> plan(55L, 380L)
+            is AgentAction.TypeText, AgentAction.ClearText -> plan(55L, 380L)
+            is AgentAction.Tap, is AgentAction.TapText, is AgentAction.LongPress,
+            is AgentAction.MultiTap, is AgentAction.Combo -> plan(55L, 360L)
+            else -> LiveSettlePlan(0L, 0L, 0L, 0L)
+        }
+    }
+
+    /** 实时模式下瞬时/限流错误的短退避：350ms → 700ms → 1400ms，最多 2 次重试。 */
+    fun liveRetryBackoffMs(attempt: Int): Long =
+        (350L shl attempt.coerceIn(0, 4)).coerceAtMost(1800L)
 }
 
 enum class LiveCommand {

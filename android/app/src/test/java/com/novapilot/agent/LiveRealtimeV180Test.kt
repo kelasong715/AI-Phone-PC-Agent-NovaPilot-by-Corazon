@@ -2,22 +2,18 @@ package com.novapilot.agent
 
 import com.novapilot.agent.core.AgentAction
 import com.novapilot.agent.core.AnnotationShape
+import com.novapilot.agent.core.AppSettings
 import com.novapilot.agent.core.LiveAnnotation
 import com.novapilot.agent.core.LiveCommand
 import com.novapilot.agent.core.LiveIntentParser
 import com.novapilot.agent.core.LivePhase
 import com.novapilot.agent.core.LiveTransportMode
 import com.novapilot.agent.core.LiveUiState
-import com.novapilot.agent.core.LlmImage
+import com.novapilot.agent.core.LiveVisualMode
 import com.novapilot.agent.core.PromptBuilder
-import com.novapilot.agent.core.RealtimeEvent
-import com.novapilot.agent.core.RealtimeProtocol
 import com.novapilot.agent.core.DecisionParser
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,138 +89,23 @@ class LiveRealtimeV180Test {
         assertTrue(listening.isListening)
         assertTrue(listening.overlayTitle.contains("正在听"))
         assertFalse(listening.canInterrupt)
+        assertEquals(LiveVisualMode.LISTENING, listening.visualMode)
 
         val acting = LiveUiState(active = true, phase = LivePhase.ACTING, currentAction = "点击 搜索")
         assertTrue(acting.canInterrupt)
         assertEquals("点击 搜索", acting.overlayTitle)
+        assertEquals(LiveVisualMode.WORKING, acting.visualMode)
 
         val idle = LiveUiState()
         assertFalse(idle.isActive)
         assertEquals("实时互动待机", idle.overlayTitle)
-        assertEquals("兼容极速", LiveTransportMode.COMPAT.label)
-        assertEquals("原生实时", LiveTransportMode.REALTIME.label)
+        assertEquals(LiveVisualMode.IDLE, idle.visualMode)
+        assertEquals("正常 API", LiveTransportMode.COMPAT.label)
+        assertEquals("已停用", LiveTransportMode.REALTIME.shortLabel)
+        assertTrue(LiveTransportMode.COMPAT.summary.contains("不需要额外配置 Realtime Key"))
     }
 
-    // ---------- RealtimeProtocol ----------
-
-    @Test
-    fun buildsRealtimeWebSocketUrls() {
-        assertEquals(
-            "wss://api.openai.com/v1/realtime?model=gpt-realtime",
-            RealtimeProtocol.buildUrl("", "")
-        )
-        assertEquals(
-            "wss://api.openai.com/v1/realtime?model=gpt-realtime-mini",
-            RealtimeProtocol.buildUrl("https://api.openai.com/v1", "gpt-realtime-mini")
-        )
-        assertEquals(
-            "wss://relay.example.com/v1/realtime?model=gpt-realtime",
-            RealtimeProtocol.buildUrl("https://relay.example.com/v1/", "gpt-realtime")
-        )
-        assertEquals(
-            "wss://relay.example.com/custom/realtime?token=abc&model=my-model",
-            RealtimeProtocol.buildUrl("wss://relay.example.com/custom/realtime?token=abc&model=old", "my-model")
-        )
-        assertNull(RealtimeProtocol.validateBaseUrl(""))
-        assertNull(RealtimeProtocol.validateBaseUrl("wss://api.openai.com/v1/realtime"))
-        assertNotNull(RealtimeProtocol.validateBaseUrl("api.openai.com/v1"))
-    }
-
-    @Test
-    fun sessionUpdateSupportsBothLegacyAndModernRealtimeProtocols() {
-        val legacy = RealtimeProtocol.buildSessionUpdate("你是星控")
-        assertEquals("session.update", legacy.getString("type"))
-        val legacySession = legacy.getJSONObject("session")
-        assertEquals("text", legacySession.getJSONArray("modalities").getString(0))
-        assertEquals("你是星控", legacySession.getString("instructions"))
-        assertTrue(legacySession.has("turn_detection"))
-        assertEquals(JSONObject.NULL, legacySession.get("turn_detection"))
-
-        val modern = RealtimeProtocol.buildSessionUpdate("你是星控", modern = true)
-        assertEquals("session.update", modern.getString("type"))
-        val modernSession = modern.getJSONObject("session")
-        assertEquals("realtime", modernSession.getString("type"))
-        assertEquals("你是星控", modernSession.getString("instructions"))
-        assertEquals("text", modernSession.getJSONArray("output_modalities").getString(0))
-        assertFalse(modernSession.has("modalities"))
-
-        assertTrue(RealtimeProtocol.usesModernRealtime("gpt-realtime"))
-        assertTrue(RealtimeProtocol.usesModernRealtime("gpt-realtime-mini"))
-        assertTrue(RealtimeProtocol.usesModernRealtime(" GPT-REALTIME "))
-        assertFalse(RealtimeProtocol.usesModernRealtime("gpt-4o-realtime-preview"))
-        assertFalse(RealtimeProtocol.usesModernRealtime("my-relay-model"))
-
-        val legacyCreate = RealtimeProtocol.buildResponseCreate(modern = false)
-        assertEquals("text", legacyCreate.getJSONObject("response").getJSONArray("modalities").getString(0))
-        val modernCreate = RealtimeProtocol.buildResponseCreate(modern = true)
-        assertEquals("text", modernCreate.getJSONObject("response").getJSONArray("output_modalities").getString(0))
-        assertFalse(modernCreate.getJSONObject("response").has("modalities"))
-    }
-
-    @Test
-    fun userItemCarriesInstructionTextAndUpToFourImages() {
-        val images = (1..6).map { index -> LlmImage(base64 = "AAA$index", mimeType = "image/jpeg", label = "screen$index") } +
-            LlmImage(base64 = "", mimeType = "image/png")
-        val item = RealtimeProtocol.buildUserItem("当前屏幕观察：设置页", images)
-        assertEquals("conversation.item.create", item.getString("type"))
-        val message = item.getJSONObject("item")
-        assertEquals("message", message.getString("type"))
-        assertEquals("user", message.getString("role"))
-        val parts = message.getJSONArray("content")
-        // 1 段 input_text + 最多 4 张 input_image
-        assertEquals(5, parts.length())
-        assertEquals("input_text", parts.getJSONObject(0).getString("type"))
-        assertEquals("当前屏幕观察：设置页", parts.getJSONObject(0).getString("text"))
-        val firstImage = parts.getJSONObject(1)
-        assertEquals("input_image", firstImage.getString("type"))
-        assertEquals("data:image/jpeg;base64,AAA1", firstImage.getString("image_url"))
-        assertEquals("data:image/jpeg;base64,AAA4", parts.getJSONObject(4).getString("image_url"))
-    }
-
-    @Test
-    fun parsesStreamingAndFinalRealtimeEvents() {
-        val delta = RealtimeProtocol.parseServerEvent("""{"type":"response.text.delta","delta":"{\"action\":"}""")
-        assertEquals(RealtimeEvent.TextDelta("{\"action\":"), delta)
-
-        val gaDelta = RealtimeProtocol.parseServerEvent("""{"type":"response.output_text.delta","delta":"tap"}""")
-        assertEquals(RealtimeEvent.TextDelta("tap"), gaDelta)
-
-        val done = RealtimeProtocol.parseServerEvent(
-            """{"type":"response.done","response":{"id":"resp_1","output":[{"content":[{"type":"output_text","text":"{\"action\":\"back\"}"}]}],"usage":{"input_tokens":120,"output_tokens":30,"total_tokens":150}}}"""
-        )
-        assertTrue(done is RealtimeEvent.ResponseDone)
-        done as RealtimeEvent.ResponseDone
-        assertEquals("{\"action\":\"back\"}", done.text)
-        assertEquals(120L, done.usage.promptTokens)
-        assertEquals(30L, done.usage.completionTokens)
-        assertEquals(150L, done.usage.totalTokens)
-
-        val failed = RealtimeProtocol.parseServerEvent(
-            """{"type":"response.failed","response":{"status_details":{"error":{"code":"invalid_model","message":"model not found"}}}}"""
-        )
-        assertTrue(failed is RealtimeEvent.ServerError)
-        failed as RealtimeEvent.ServerError
-        assertTrue(failed.message.contains("model not found"))
-
-        val error = RealtimeProtocol.parseServerEvent("""{"type":"error","error":{"message":"bad key","code":"invalid_api_key"}}""")
-        assertEquals(RealtimeEvent.ServerError("bad key", "invalid_api_key"), error)
-        assertEquals(RealtimeEvent.Ignored, RealtimeProtocol.parseServerEvent("""{"type":"session.updated"}"""))
-        assertEquals(RealtimeEvent.Ignored, RealtimeProtocol.parseServerEvent("not json"))
-    }
-
-    @Test
-    fun extractsOutputTextAndUsageAlternatives() {
-        val response = JSONObject(
-            """{"output":[{"content":[{"type":"text","text":"A"},{"type":"output_text","text":"B"}]},{"content":[{"text":"C"}]}]}"""
-        )
-        assertEquals("ABC", RealtimeProtocol.extractResponseText(response))
-        assertEquals("", RealtimeProtocol.extractResponseText(null))
-        val usage = RealtimeProtocol.parseUsage(JSONObject("""{"prompt_tokens":10,"completion_tokens":5}"""))
-        assertEquals(15L, usage.totalTokens)
-        assertEquals(0L, RealtimeProtocol.parseUsage(null).totalTokens)
-    }
-
-    // ---------- 提示词与动作解析 ----------
+    // ---------- 提示词 ----------
 
     @Test
     fun livePromptAddsFastControlAndAnnotationOnlyWhenEnabled() {
@@ -243,7 +124,7 @@ class LiveRealtimeV180Test {
 
     @Test
     fun settingsDefaultsAndSanitizeForLiveRealtime() {
-        val defaults = com.novapilot.agent.core.AppSettings()
+        val defaults = AppSettings()
         assertEquals(LiveTransportMode.COMPAT, defaults.liveTransport)
         assertEquals("wss://api.openai.com/v1/realtime", defaults.liveRealtimeBaseUrl)
         assertEquals("gpt-realtime", defaults.liveRealtimeModel)
@@ -259,7 +140,8 @@ class LiveRealtimeV180Test {
             liveRealtimeModel = "  ",
             liveRealtimeApiKey = "  sk-realtime  "
         ).sanitized()
-        assertEquals(LiveTransportMode.REALTIME, sanitized.liveTransport)
+        // v1.8.1：旧版 REALTIME 路线会被强制归一为正常 API，但旧字段仍会清洗保留以兼容旧设置
+        assertEquals(LiveTransportMode.COMPAT, sanitized.liveTransport)
         assertEquals("wss://api.openai.com/v1/realtime", sanitized.liveRealtimeBaseUrl)
         assertEquals("gpt-realtime", sanitized.liveRealtimeModel)
         assertEquals("sk-realtime", sanitized.liveRealtimeApiKey)

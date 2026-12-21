@@ -2,7 +2,6 @@ package com.novapilot.agent.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -108,7 +107,7 @@ class LiveHudOverlay(
             return
         }
         showHud()
-        pulseDot.setPhase(state.phase)
+        pulseDot.setPhase(state.phase, state.speaking)
         titleView.text = state.overlayTitle
         titleView.setTextColor(
             when (state.phase) {
@@ -153,10 +152,17 @@ class LiveHudOverlay(
 
     private fun buildMeta(state: LiveUiState): String {
         val parts = ArrayList<String>(3)
-        parts.add(state.transport.shortLabel)
+        parts.add(
+            when (state.visualMode) {
+                com.novapilot.agent.core.LiveVisualMode.LISTENING -> if (state.speaking) "播报" else "倾听"
+                com.novapilot.agent.core.LiveVisualMode.WORKING -> "干活"
+                com.novapilot.agent.core.LiveVisualMode.PAUSED -> "暂停"
+                com.novapilot.agent.core.LiveVisualMode.ERROR -> "需处理"
+                com.novapilot.agent.core.LiveVisualMode.IDLE -> "待机"
+            }
+        )
         if (state.currentStep > 0) parts.add("第 ${state.currentStep} 步")
         if (state.lastLatencyMs > 0) parts.add("${state.lastLatencyMs}ms")
-        if (state.speaking) parts.add("播报中")
         return parts.joinToString(" · ")
     }
 
@@ -326,64 +332,135 @@ class LiveHudOverlay(
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
+    /**
+     * 悬浮条左侧状态点，与主界面 LiveOrb 保持同一套语言：
+     * - 倾听：慢速扩散涟漪 + 三根声波短柱（播报时转紫）；
+     * - 干活：高速旋转双星环 + 轨道光点（连接/思考/执行统一）；
+     * - 待机/暂停/出错：静态标识。
+     */
     private class LivePulseDotView(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.5f * density
+            strokeCap = Paint.Cap.ROUND
         }
+        private var phase = LivePhase.IDLE
+        private var speaking = false
         private var color = Color.parseColor("#5FE8FF")
-        private var animator: ValueAnimator? = null
-        private var pulse = 0.5f
+        private var animating = false
 
-        fun setPhase(phase: LivePhase) {
-            val newColor = when (phase) {
-                LivePhase.LISTENING -> Color.parseColor("#5FE8FF")
-                LivePhase.CONNECTING, LivePhase.THINKING -> Color.parseColor("#FFD27A")
+        fun setPhase(phase: LivePhase, speaking: Boolean = false) {
+            if (this.phase == phase && this.speaking == speaking) return
+            this.phase = phase
+            this.speaking = speaking
+            color = when (phase) {
+                LivePhase.LISTENING -> if (speaking) Color.parseColor("#B79CFF") else Color.parseColor("#5FE8FF")
+                LivePhase.CONNECTING, LivePhase.THINKING -> Color.parseColor("#5FE8FF")
                 LivePhase.ACTING -> Color.parseColor("#8CFFB5")
                 LivePhase.PAUSED -> Color.parseColor("#9FB2CC")
                 LivePhase.ERROR -> Color.parseColor("#FF7A86")
                 LivePhase.IDLE -> Color.parseColor("#627793")
             }
-            color = newColor
-            val animate = phase == LivePhase.LISTENING || phase == LivePhase.THINKING ||
-                phase == LivePhase.ACTING || phase == LivePhase.CONNECTING
-            if (animate) startPulse() else stopPulse()
+            animating = phase == LivePhase.LISTENING || phase == LivePhase.CONNECTING ||
+                phase == LivePhase.THINKING || phase == LivePhase.ACTING
             invalidate()
-        }
-
-        private fun startPulse() {
-            if (animator?.isRunning == true) return
-            animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 1200L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
-                addUpdateListener {
-                    pulse = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        }
-
-        private fun stopPulse() {
-            animator?.cancel()
-            animator = null
-            pulse = 0.75f
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
             val cy = height / 2f
-            val baseR = min(width, height) * 0.22f
-            fillPaint.color = Color.argb((90 + 110 * pulse).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
-            canvas.drawCircle(cx, cy, baseR * (0.7f + 0.35f * pulse), fillPaint)
-            ringPaint.color = Color.argb((80 + 140 * (1f - pulse)).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
-            canvas.drawCircle(cx, cy, min(width, height) * 0.42f * (0.75f + 0.25f * pulse), ringPaint)
+            val s = min(width, height).toFloat()
+            val t = (SystemClock.uptimeMillis() % 60_000L) / 1000f
+            when (phase) {
+                LivePhase.LISTENING -> drawListening(canvas, cx, cy, s, t)
+                LivePhase.CONNECTING, LivePhase.THINKING, LivePhase.ACTING -> drawWorking(canvas, cx, cy, s, t)
+                LivePhase.PAUSED -> drawPaused(canvas, cx, cy, s)
+                LivePhase.ERROR -> drawError(canvas, cx, cy, s)
+                LivePhase.IDLE -> drawIdle(canvas, cx, cy, s)
+            }
+            if (animating) postInvalidateOnAnimation()
+        }
+
+        private fun drawListening(canvas: Canvas, cx: Float, cy: Float, s: Float, t: Float) {
+            // 两圈慢速扩散涟漪
+            for (i in 0 until 2) {
+                val fraction = ((t / 1.9f) + i * 0.5f) % 1f
+                val radius = s * (0.24f + 0.26f * fraction)
+                val alpha = ((1f - fraction) * (if (speaking) 210f else 160f)).toInt().coerceIn(0, 255)
+                ringPaint.strokeWidth = 1.3f * density
+                ringPaint.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+                canvas.drawCircle(cx, cy, radius, ringPaint)
+            }
+            // 三根对称声波短柱
+            val barW = s * 0.10f
+            val gap = s * 0.18f
             fillPaint.color = color
-            canvas.drawCircle(cx, cy, baseR * 0.72f, fillPaint)
+            val amp = if (speaking) 1f else 0.72f
+            for (i in 0 until 3) {
+                val wave = kotlin.math.sin(t * 5.2f + i * 1.1f).toFloat()
+                val envelope = 1f - kotlin.math.abs(i - 1) * 0.32f
+                val bh = s * (0.14f + amp * 0.26f * (0.4f + 0.6f * kotlin.math.abs(wave)) * envelope)
+                val x = cx + (i - 1) * gap
+                canvas.drawRoundRect(
+                    x - barW / 2f, cy - bh / 2f, x + barW / 2f, cy + bh / 2f,
+                    barW / 2f, barW / 2f, fillPaint
+                )
+            }
+        }
+
+        private fun drawWorking(canvas: Canvas, cx: Float, cy: Float, s: Float, t: Float) {
+            val r = s * 0.40f
+            // 顺时针快速彗尾弧
+            ringPaint.strokeWidth = 1.8f * density
+            ringPaint.color = color
+            canvas.save()
+            canvas.rotate((t * 420f) % 360f, cx, cy)
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -30f, 168f, false, ringPaint)
+            canvas.restore()
+            // 逆时针细弧
+            ringPaint.strokeWidth = 1.2f * density
+            ringPaint.color = Color.argb(185, 167, 139, 250)
+            canvas.save()
+            canvas.rotate(-(t * 230f) % 360f, cx, cy)
+            val r2 = s * 0.30f
+            canvas.drawArc(cx - r2, cy - r2, cx + r2, cy + r2, 40f, 120f, false, ringPaint)
+            canvas.restore()
+            // 中心旋转菱形脉冲核心
+            canvas.save()
+            canvas.rotate((t * 200f) % 360f, cx, cy)
+            val core = s * (0.15f + 0.025f * kotlin.math.sin(t * 6f).toFloat())
+            fillPaint.color = color
+            canvas.drawRect(cx - core, cy - core, cx + core, cy + core, fillPaint)
+            fillPaint.color = Color.parseColor("#0A1222")
+            canvas.drawRect(cx - core * 0.45f, cy - core * 0.45f, cx + core * 0.45f, cy + core * 0.45f, fillPaint)
+            canvas.restore()
+        }
+
+        private fun drawPaused(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+            fillPaint.color = color
+            val w = s * 0.10f
+            val h = s * 0.34f
+            canvas.drawRoundRect(cx - s * 0.15f, cy - h / 2f, cx - s * 0.15f + w, cy + h / 2f, w / 2f, w / 2f, fillPaint)
+            canvas.drawRoundRect(cx + s * 0.05f, cy - h / 2f, cx + s * 0.05f + w, cy + h / 2f, w / 2f, w / 2f, fillPaint)
+        }
+
+        private fun drawError(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+            ringPaint.strokeWidth = 1.6f * density
+            ringPaint.color = color
+            canvas.drawCircle(cx, cy, s * 0.38f, ringPaint)
+            fillPaint.color = color
+            canvas.drawRoundRect(cx - s * 0.055f, cy - s * 0.24f, cx + s * 0.055f, cy + s * 0.04f, s * 0.055f, s * 0.055f, fillPaint)
+            canvas.drawCircle(cx, cy + s * 0.20f, s * 0.06f, fillPaint)
+        }
+
+        private fun drawIdle(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+            ringPaint.strokeWidth = 1.2f * density
+            ringPaint.color = Color.argb(170, Color.red(color), Color.green(color), Color.blue(color))
+            canvas.drawCircle(cx, cy, s * 0.34f, ringPaint)
+            fillPaint.color = color
+            canvas.drawCircle(cx, cy, s * 0.13f, fillPaint)
         }
     }
 

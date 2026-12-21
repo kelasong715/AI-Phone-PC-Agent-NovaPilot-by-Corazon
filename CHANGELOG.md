@@ -2,6 +2,34 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.1] — 2026-12-21
+
+### 重构 / 实时互动只走正常 API，不再使用 Realtime Key
+
+- 删除 `core/RealtimeProtocol.kt`、`core/RealtimeLlmClient.kt` 与 `android/app/build.gradle.kts` 中的 OkHttp 4.12.0 依赖；实时互动统一复用当前生效的 OpenAI 兼容接口（同一 Base URL / Key / 模型 / 视觉开关），快速与便宜两套 API 手动切换后实时互动随之使用当前那套。
+- `AppSettings.sanitized()` 强制 `liveTransport = COMPAT`；`LiveTransportMode.REALTIME` 仅作旧设置兼容占位并标注「已停用」；`SecretVault` / `SettingsStore` 中的旧 `liveRealtimeBaseUrl/liveRealtimeApiKey/liveRealtimeModel` 仅兼容读取，不再被业务使用。
+- `LiveController` 固定 `COMPAT` 并固定使用 `llmFactory()`，移除 `switchTransport`、`RealtimeLlmClient` 分支、协议校验与 `realtimeProtocolError` 提示；`AppController` 移除 `testRealtimeConnection`、`switchLiveTransport`；设置页删除 `RealtimeSettingsCard` / `RealtimeRouteOption` 与测试连接逻辑，改为 `LiveSettingsCard`（只读展示当前接口备注 / 模型 / 视觉状态 + 运行逻辑说明 + 持续语音监听 / 语音播报 / 屏幕标注三个开关），未配置或未开视觉时给出「去接口配置 / 去开启视觉」警告。
+
+### 动效 / Skydive 风格倾听与干活双态
+
+- `LiveUiState.visualMode` 将阶段映射为 `IDLE / LISTENING / WORKING / PAUSED / ERROR`；顶部状态胶囊改为「倾听中 / 干活中 / 已暂停 / 需处理」。
+- `LiveScreen.kt` 的 `LiveOrb` 重绘为两套 Canvas 动效：LISTENING 为蓝色（TTS 播报时转紫）三层慢速同心涟漪 + 对称 7 根声波柱 + 慢速轨道光点；WORKING（连接/思考/执行统一）为高速彗尾星环 + 120° 雷达扫描楔形 + 三条倾斜轨道粒子 + 旋转菱形脉冲核心 + 12 个外圈刻度；IDLE 为慢呼吸弧 + 三柱，PAUSED 双环暂停条，ERROR 红色环 + 感叹号。待机页去掉双路线卡片与 Realtime 提示，改为单条「当前接口 · 正常 API 极速循环」信息卡。
+- `LiveHudOverlay.kt` 的 `LivePulseDotView` 去掉 `ValueAnimator`，改为 `SystemClock` + `postInvalidateOnAnimation` 自驱，并按 phase 绘制：LISTENING 慢速涟漪 + 三根声波短柱（播报转紫）、WORKING 高速旋转双星环 + 菱形核心、PAUSED 暂停条、ERROR 感叹号、IDLE 静态环点。
+
+### 思考闭环优化 / 提示词、上下文、动作后等待与短退避
+
+- `PromptBuilder` 新增精简专用 `LIVE_SYSTEM_PROMPT`（约 1400 字，实时模式不再拼接完整通用 `SYSTEM_PROMPT`），明确「实时互动模式」「新指令永远优先」与每轮思考协议（判断 finish/ask_user → 处理弹窗/加载 → 选最稳动作并优先 `tap_text`/控件中心、不点 `[禁用]` → 少步直达、允许 `multi_tap`/`combo`、禁止 `think` → 失败换策略、不主动 `press_home`、按需 `annotate`），并给出动作速查与示例；资源库目录复用为 `appendAssetCatalog` 附加；`LIVE_ANNOTATE_PROMPT` 保留开关。
+- `PromptBuilder.buildCurrentUserPrompt(..., liveMode)` 实时模式改为「最近动作（从旧到新，最多 8 条）+ 压缩反馈」，要求 `thought ≤20 字`；普通模式保持原逻辑。
+- 新增 `core/LiveModels.kt` 的 `LiveStepOptimizer` 与 `LiveSettlePlan`：动作日志压缩为末 8 条、单行 ≤150 字；反馈压缩到 ≤2600 字；`settlePlan` 按动作给出起始等待 / 轮询上限（OpenApp/OpenUrl 120/720ms，系统键/通知/快捷设置 80/420ms，Swipe/Scroll/TypeText/ClearText 55/380ms，Tap/TapText/LongPress/MultiTap/Combo 55/360ms，其余 0ms），轮询间隔 55ms、尾停顿 45ms；`liveRetryBackoffMs = (350 shl attempt).coerceAtMost(1800)`。
+- `AgentEngine`：`callModelWithRetry` 实时模式改用 350→700→1400ms 短退避（与 Retry-After 取较大并封顶 10 秒），普通仍 1200ms 起指数退避；新增 `settleAfterAction`：实时动作后先睡起始等待，若控件树非空且可用「仅控件树指纹」（`observation.copy(screenshotBase64 = null)`）则不依赖截图，每 55ms 调 `device.observe(false)` 比对 `DecisionPolicy.uiFingerprint`，一旦变化再睡 45ms 尾停顿并立即返回，最多等到上限；无控件树（游戏/画布）或 wait / 本地工具不轮询。
+- 常量调整：`LIVE_FAST_STEP_DELAY_MS` 140→120ms，`LIVE_VOICE_DEBOUNCE_MS` 620→480ms；实时步进间隔仍 `min(settings.stepDelayMs, 120)`、无步数上限、不自动回桌面、不自动切换备用接口、强制视觉。
+
+### 测试与构建
+
+- 新增 `LiveOptV181Test` 10 项：`visualMode` 映射、`compactStepLog`、`compactFeedback`、`settlePlan`、短退避序列、精简提示词长度/协议/标注开关、实时当前提示仅末 8 步 + 压缩反馈、引擎「控件树变化即停（sleeps [55,55,45]）/ 无控件树不轮询」、实时重试 350ms 对比普通 1200ms 且系统提示为实时精简版。
+- `LiveRealtimeV180Test` 由 12 项收缩为 7 项正常 API 用例（移除 Realtime URL / GA-beta 协议 / 流式事件 / user item 等测试，保留短指令解析、语音一致性、标注归一化、实时 UI 状态、提示词开关、annotate 解析、设置默认值与 sanitize；`COMPAT` 标签断言为「正常 API」）。
+- 版本升至 `versionCode 13` / `versionName 1.8.1`；执行 `testDebugUnitTest lintDebug assembleDebug assembleRelease` 全部成功：**25 个测试类 / 265 项通过 / 0 失败 / 0 跳过**；Lint 0 错误 / 1 个既有 `ObsoleteSdkInt` 警告；release APK `10,388,237` 字节 SHA-256 `5ea6802b00cd3246a789c389918e395d56508b3c0626353cec993d4733de143d`，debug APK `16,260,969` 字节 SHA-256 `59f23d9655c9f1fe899649ea0b2e1c81fcd0addbf82801574fda23cb7a9ee099`。新增 `android/质量核查报告-v1.8.1.md`。未做真机与真实 API Key 端到端验收；Windows 端仍未同步实时互动。
+
 ## [Android v1.8.0] — 2026-12-21
 
 ### 新增 / Skydive 风格实时互动

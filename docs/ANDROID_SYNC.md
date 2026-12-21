@@ -7,9 +7,9 @@
 | 平台 | 仓库内版本 | 说明 |
 |---|---|---|
 | Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过；实时互动尚未同步 |
-| Android | **v1.8.0** | 已对齐 Windows v1.7.0 判别核心，并新增 Skydive 风格实时互动（连续语音/快速文字/双路线/HUD/标注）；**24 个测试类 / 260 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
+| Android | **v1.8.1** | 已对齐 Windows v1.7.0 判别核心；Skydive 风格实时互动重做为「只走正常 OpenAI 兼容 API」+ 倾听/干活双态动效 + 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；**25 个测试类 / 265 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
 
-> 说明：Android v1.8.0 的 `versionCode` 为 12，`versionName` 为 1.8.0。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
+> 说明：Android v1.8.1 的 `versionCode` 为 13，`versionName` 为 1.8.1。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
 
 ## v1.7.0 判别能力对齐清单
 
@@ -53,25 +53,31 @@
 - Android release 侧载构建目前使用 debug 签名（见 `app/build.gradle.kts` 注释），上架商店前需替换正式签名；Windows 未签名，首次运行可能触发 SmartScreen 提示。
 - Android v1.7.0 未在真机/模拟器上做端到端验收；真机验收建议见 `android/README.md`。
 
-## Android v1.8.0 实时互动（Android 先行，Windows 待同步）
+## Android v1.8.1 实时互动（Android 先行，Windows 待同步）
 
-| 能力 | Android v1.8.0 | Windows v1.7.0 |
+| 能力 | Android v1.8.1 | Windows v1.7.0 |
 |---|---|---|
-| 实时互动页面 + 底部「实时」标签 | ✅ `LiveScreen` + `NovaTab.LIVE` | ⬜ 后续同步 |
-| 兼容极速路线（复用现有 OpenAI 兼容接口，步进 ≤140ms、不改桌面、无步数上限） | ✅ | ⬜ |
-| 原生实时路线（独立 Realtime WebSocket URL/Key/模型；GA `gpt-realtime*` + beta `gpt-4o-realtime-preview`/中转双协议） | ✅ | ⬜ |
-| 连续语音监听 + partial 稳定 620ms 先执行 + 最终差异打断重规划 + TTS 暂停收音 + 短句会话命令 | ✅（Android SpeechRecognizer / TTS） | ⬜（Windows 需换用桌面音频链路） |
+| 实时互动页面 + 底部「实时」标签（单条「当前接口 · 正常 API 极速循环」信息卡） | ✅ `LiveScreen` + `NovaTab.LIVE` | ⬜ 后续同步 |
+| **只走正常 OpenAI 兼容 API**：复用当前生效接口的 Base URL / Key / 模型 / 视觉，无需 Realtime Key，随快速/便宜两套 API 切换而切换；OkHttp 与 Realtime 客户端/协议已删除 | ✅ | ⬜ |
+| 旧 Realtime 设置兼容：`sanitized()` 强制 `liveTransport=COMPAT`，旧字段仅保留读取、不再使用 | ✅ | ➖（Windows 尚未有实时字段） |
+| **倾听 / 干活双态 Skydive 动效**：倾听 = 蓝色慢速同心涟漪 + 7 根对称声波柱（播报转紫）；干活 = 高速彗尾星环 + 雷达扫描楔形 + 轨道粒子 + 旋转菱形核心；HUD 状态灯同步双态 | ✅（`LiveOrb` / `LivePulseDotView`，静态审查 + 编译通过） | ⬜ |
+| 状态胶囊：倾听中 / 干活中 / 已暂停 / 需处理 / 待机 | ✅ | ⬜ |
+| 运行思考优化：实时精简系统提示词（约 1400 字）+ 最近 8 条单行动作 + ≤2600 字压缩反馈；禁止无谓 `think`；`thought ≤20 字` | ✅ `LIVE_SYSTEM_PROMPT` / `LiveStepOptimizer` | ⬜ |
+| 动作后稳定等待：先短等，再每 55ms `observe(false)` 比仅控件树指纹，变化后 45ms 尾停顿立即返回（点击 360ms、滑动/输入 380ms、系统键 420ms、打开应用/网页 720ms 封顶）；无可读控件树只做起始短等待 | ✅ `AgentEngine.settleAfterAction` | ⬜ |
+| 实时短退避：350→700→1400ms（封顶 1800ms，最多 2 次重试）；普通任务仍 1200ms 起 | ✅ `callModelWithRetry(..., liveMode)` | ⬜ |
+| 实时参数：无步数上限、步进间隔 ≤120ms、不自动回桌面、不自动切换备用接口、强制视觉 | ✅ | ⬜ |
+| 连续语音监听 + partial 稳定 480ms 先执行 + 最终差异打断重规划 + TTS 暂停收音 + 短句会话命令 | ✅（Android SpeechRecognizer / TTS） | ⬜（Windows 需换用桌面音频链路） |
 | 快速文字指令实时打断 | ✅ | ⬜ |
 | 可拖动悬浮 HUD + 通知栏/前台服务实时路由 | ✅（Accessibility Overlay） | ⬜（需桌面置顶窗/托盘） |
 | 屏幕标注 `annotate`（point/circle/arrow/box + 文字，1.2–8s 自动消失） | ✅ | ⬜ |
-| 实时提示词、设置卡片、独立 Realtime Key 加密槽位、测试 Realtime | ✅ | ⬜ |
-| 单测覆盖 | ✅ `LiveRealtimeV180Test` 12 项 | ⬜ |
+| 设置页实时卡片：只读接口/模型/视觉状态 + 运行逻辑说明 + 持续语音/语音播报/屏幕标注 3 开关（无 Realtime 配置入口） | ✅ `LiveSettingsCard` | ⬜ |
+| 单测覆盖 | ✅ `LiveOptV181Test` 10 项 + 更新后的 `LiveRealtimeV180Test` 7 项 | ⬜ |
 
-> 边界：Android v1.8.0 的「实时」是连续语音监听 + 快速文字打断 + 每轮流式决策（最新截图/控件观察），不是 30fps 连续视频或原生双向音频流；未在真机/真实 Realtime API Key 上做端到端验收。
+> 边界：Android v1.8.1 的「实时」是连续语音监听 + 快速文字打断 + 每轮发送最新截图/控件观察的正常 API 极速闭环，不是 30fps 连续视频或双向音频流；未在真机/真实 API Key 上做端到端验收；双态动效、55ms 轮询与短退避仅通过编译、单测与静态审查。
 
 ## 后续同步时
 
-1. 若继续对齐实时互动：先把上述 v1.8.0 清单逐项移植到 Windows（`ChatApiClient`/Realtime WebSocket、音频采集与播放、置顶 HUD 与标注窗），再补 Windows 单测与文档；
+1. 若继续对齐实时互动：先把上述 v1.8.1 清单逐项移植到 Windows（复用当前 OpenAI 兼容接口、双态 HUD/窗口动效、精简实时提示词、控件树/窗口树自适应轮询与短退避），再补 Windows 单测与文档；
 2. 更新 `android/app/build.gradle.kts` 的 `versionCode` / `versionName`；
 3. 跑 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`；
 4. 更新 `android/README.md`、`CHANGELOG.md`、根 README 版本表与本文件；

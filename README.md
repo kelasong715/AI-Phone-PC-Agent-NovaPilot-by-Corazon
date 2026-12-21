@@ -18,7 +18,7 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 
 > 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
 >
-> 当前仓库状态：**Windows v1.7.0 与 Android v1.7.0** 均已完成决策逻辑重写并互相对齐；**Android v1.8.0** 另新增 Skydive 风格「实时互动」模式（连续语音边说边做、随时打断、快速文字实时追踪、悬浮 HUD 与屏幕标注，兼容极速 + 原生实时双路线）。Windows 63 项自动化测试与启动冒烟通过；Android 24 个测试类 / 260 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
+> 当前仓库状态：**Windows v1.7.0 与 Android v1.7.0** 均已完成决策逻辑重写并互相对齐；**Android v1.8.1** 新增并打磨 Skydive 风格「实时互动」模式（连续语音边说边做、随时打断、快速文字实时追踪、悬浮 HUD 与屏幕标注；倾听/干活双态动效；只走正常 OpenAI 兼容 API，无需 Realtime Key，并优化了精简提示词、上下文压缩、55ms 控件树自适应轮询与短退避思考闭环）。Windows 63 项自动化测试与启动冒烟通过；Android 25 个测试类 / 265 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
 
@@ -32,16 +32,16 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 - **个人资源库**：保存常用提示词、资料、参考图与工作流模板，在对话中用 `@` 或名字引用。
 - **模型与 API 灵活管理**：官方 DeepSeek 预填 DeepSeek 官方接口与模型；支持最多 6 套配置自定义备注、一键切换、扫描 `/models` 选择模型；支持用量与费用估算。
 - **安全确认**：删除文件、支付、发送消息等敏感动作按策略确认；每个任务可随时停止或暂停补充指令。
-- **实时互动（Android v1.8.0 新增，Skydive 风格）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）；同时支持「兼容极速」（复用现有 OpenAI 兼容接口，零配置）与「原生实时」（独立 Realtime WebSocket 接口，兼容 gpt-realtime GA 与 gpt-4o-realtime-preview beta/中转）。
+- **实时互动（Android v1.8.1，Skydive 风格双态动效）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key），快速/便宜两套 API 切换后实时互动随之切换；**倾听**为蓝色慢速涟漪 + 声波柱，**干活**为高速彗尾星环 + 雷达扫描 + 菱形核心，HUD 状态灯同步切换；运行思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
 
 ## 双端版本一览
 
 | 平台 | 最新版本 | 技术栈 | 状态 |
 |---|---|---|---|
 | Windows 10/11 x64 | **v1.7.0** | .NET 8 / WPF | 63 项测试通过，Release 冒烟通过；[说明](windows/README.md) · [核查报告](windows/质量核查报告.md) |
-| Android 8.0+（API 26+） | **v1.8.0** | Kotlin / Jetpack Compose / 无障碍服务 / OkHttp WebSocket | 24 个测试类 / 260 项 JVM 单元测试通过；Lint 0 错误；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
+| Android 8.0+（API 26+） | **v1.8.1** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection | 25 个测试类 / 265 项 JVM 单元测试通过；Lint 0 错误（1 个既有警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
 
-Android v1.8.0 在 v1.7.0 判别核心之上新增「实时互动（Skydive 风格）」：连续语音边说边做与打断、快速文字实时追踪、可拖动 HUD 与屏幕标注（`annotate` 动作）、双路线（兼容极速复用当前接口，原生实时走独立 Realtime WebSocket 并兼容 GA/beta 协议）；原有安全确认与循环保护在实时模式中继续生效。Windows 端暂未同步实时互动，后续版本对齐。
+Android v1.8.1 在 v1.7.0 判别核心之上完善「实时互动（Skydive 风格）」：连续语音边说边做与打断、快速文字实时追踪、可拖动 HUD 与屏幕标注（`annotate` 动作）、倾听/干活双态动效；移除 Realtime Key / WebSocket 路线，实时互动只走正常 OpenAI 兼容 API（复用当前生效接口与视觉模型，不需额外配置），并重写运行思考闭环（精简实时系统提示词、最近 8 条动作与压缩反馈、55ms 控件树自适应轮询 + 45ms 尾停顿、350ms 起短退避、步进间隔 ≤120ms、无步数上限）；原有安全确认与循环保护在实时模式中继续生效。Windows 端暂未同步实时互动，后续版本对齐。
 
 Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的控件观察、`[禁用]` 标记、点击自动校准（≤18 像素）、最近控件反馈、控件树 + 截图 SHA-256 联合指纹、重复动作第 2 次提醒 / 第 3 次阻止、A-B-A-B 循环提醒、按动作自适应停顿、`wait` 条件等待（`until_text` / `until_app`）和六步决策提示词。平台差异保留：Windows 用 `hold_and_click` 模拟键鼠同时操作，Android 用多指 `combo` 模拟「边跑边放技能」。
 
@@ -51,7 +51,7 @@ Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的�
 
 1. 在仓库的 [Releases](https://github.com/kelasong715/AI-Phone-PC-Agent-NovaPilot-by-Corazon/releases) 页面下载 Windows 压缩包 `NovaPilot-Windows-1.7.0-win-x64.zip`；校验值见 `SHA256SUMS.txt`。
 2. Windows 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64，框架依赖发布，未内置运行时）。
-3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.0 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；可在「设置 → 实时互动」配置原生 Realtime 接口）。
+3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.1 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。
 4. 进入「设置」，API 默认使用 **DeepSeek 官方接口** `https://api.deepseek.com/v1`；填入你自己的 API Key，点击「测试连接」或「扫描模型」选择模型，保存即可。
 
 ### 从源码构建
@@ -90,7 +90,7 @@ cd android
 │  ├─ build.ps1
 │  ├─ README.md
 │  └─ 质量核查报告.md
-├─ android/                      # Android v1.8.0 完整源码与 Gradle 工程
+├─ android/                      # Android v1.8.1 完整源码与 Gradle 工程
 │  ├─ app/src/main/              # Kotlin / Compose / 无障碍服务 / AIDL
 │  ├─ app/src/test/              # JVM 单元测试
 │  ├─ gradle/wrapper/            # Gradle Wrapper 8.7
@@ -106,14 +106,14 @@ cd android
 
 ## 版本亮点
 
-### Android v1.8.0 · 实时互动（Skydive 风格）
+### Android v1.8.1 · 正常 API 单路线 + Skydive 双态动效 + 思考闭环优化
 
-- 新增底部「实时」标签：待机页 LiveOrb 动画、双路线选择、运行态状态卡、实时记录列表与底部快速指令输入栏；敏感确认仍会展开允许/拒绝。
-- **兼容极速路线**：复用当前 OpenAI 兼容接口与视觉模型，零额外配置；实时参数为无步数上限、步进间隔 ≤140ms、不自动回桌面，仍走统一安全与循环保护。
-- **原生实时路线**：在「设置 → 实时互动」独立配置 Realtime 地址/Key/模型，OkHttp WebSocket 常驻，逐轮发送最新观察文本 + 截图并接收 `response.text.delta` 流式 JSON 决策；兼容 `gpt-realtime*` GA 协议与 `gpt-4o-realtime-preview` beta/中转协议，支持测试连接与复制当前 Key。
-- **连续语音边说边做**：系统 SpeechRecognizer 持续 partial 识别，稳定约 620ms 先提交执行；最终识别结果差异较大时自动打断并按新指令重规划；TTS 播报暂停收音；短句命令「停止/暂停/继续/清除标注/静音」。
-- **悬浮 HUD 与屏幕标注**：可拖动 HUD 显示呼吸灯、状态/临时识别/思考/动作、步数/延迟/Token、开麦/静音/暂停/继续/停止/确认；全屏透明标注层绘制圆圈/方框/箭头/标点与文字气泡，不拦截触摸，1.2～8 秒自动消失。
-- 新增 12 项实时单测（24 类 / 260 项全部通过）；Lint 0 错误；debug/release APK 构建与签名校验通过；未做真机与真实 Realtime API 验收，Windows 待同步。
+- 底部「实时」标签保留待机页 LiveOrb、运行态状态卡、实时记录与底部快速指令输入栏；待机页改为单条「当前接口 · 正常 API 极速循环」信息卡（当前接口备注 / 模型 / 视觉状态），不再有双路线卡片与 Realtime 配置入口。
+- **只走正常 API**：实时互动固定复用当前生效的 OpenAI 兼容接口、Base URL、Key 与视觉模型（快速/便宜两套 API 手动切换后随之切换）；删除 Realtime WebSocket 客户端与 OkHttp 依赖，旧 Realtime 设置仅兼容读取并归一为正常 API。
+- **倾听 / 干活双态动效**：倾听为蓝色同心涟漪 + 7 根对称声波柱 + 慢速轨道光点（播报转紫）；干活为高速彗尾星环 + 雷达扫描楔形 + 三条倾斜轨道粒子 + 旋转菱形脉冲核心 + 外圈刻度；待机 / 暂停 / 出错各有静态变体；可拖动 HUD 状态灯同步双态切换，状态胶囊显示「倾听中 / 干活中 / 已暂停 / 需处理」。屏幕标注（`annotate`：圆圈/方框/箭头/标点 + 文字，1.2–8 秒自动消失）保留。
+- **运行思考优化**：实时模式改用精简专用系统提示词（约 1400 字，不再拼接完整通用提示词）；当前提示只带最近 8 条单行 ≤150 字动作与 ≤2600 字压缩反馈；步进间隔压到 ≤120ms、无步数上限、不自动回桌面、强制视觉；动作后先短等再每 55ms 轮询控件树，界面变化后留 45ms 尾停顿立即继续（打开应用/网页最多等 720ms，无可读控件树的游戏/画布只做起始短等待），网络/限流错误 350ms 起短退避（最多 2 次）。
+- **语音与输入**：系统 SpeechRecognizer 持续 partial 识别，临时结果稳定约 480ms 先提交执行，最终结果差异大时自动打断重规划；TTS 播报时暂停收音；短句「停止/暂停/继续/清除标注/静音」作为会话命令；底部快速文字输入随时打断。
+- 新增 `LiveOptV181Test` 10 项并更新 `LiveRealtimeV180Test` 为 7 项，合计 **25 个测试类 / 265 项全部通过**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建、v2 签名与版本清单校验通过；未做真机与真实 API Key 验收，Windows 待同步。
 
 ### Windows v1.7.0 · 判别逻辑重写
 
@@ -153,6 +153,7 @@ cd android
 - [x] 由柯拉松（Corazon）创建 GitHub 仓库并推送 `main` 分支
 - [x] 建立 Release：`windows-v1.7.0`、`android-v1.7.0`、`v1.7.0` 汇总版，上传 Windows 应用包 / Android APK / 源码包与 SHA-256 校验值
 - [x] 发布 Android v1.8.0：实时互动模式 APK 与源码包
+- [x] 发布 Android v1.8.1：正常 API 单路线 + Skydive 双态动效 + 思考闭环优化 APK 与源码包
 
 ## 作者与许可证
 

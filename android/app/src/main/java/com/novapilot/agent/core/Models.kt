@@ -178,13 +178,11 @@ data class AppSettings(
     val returnHomeBeforeTask: Boolean = true,
     /** 当前接口额度不足/失效时，是否自动切换到下一套已配置接口继续当前任务。 */
     val autoFailover: Boolean = false,
-    /** 实时互动模式的模型接入路线：兼容接口极速循环 / Realtime WebSocket。 */
+    /** 实时互动模式接入方式：v1.8.1 起固定为正常 OpenAI 兼容 API；保留字段仅用于读取旧设置并归一。 */
     val liveTransport: LiveTransportMode = LiveTransportMode.COMPAT,
-    /** OpenAI Realtime 类接口地址（默认官方 wss 地址，也可填中转站 wss 地址）。 */
+    /** 旧版 Realtime 路线遗留配置（已停用，仅保留字段以兼容旧版本地数据）。 */
     val liveRealtimeBaseUrl: String = DEFAULT_REALTIME_BASE_URL,
-    /** 独立的 Realtime API Key（加密保存在 SecretVault，不影响普通接口槽位）。 */
     val liveRealtimeApiKey: String = "",
-    /** Realtime 模型名，可在设置页手填或让接口扫描后可选项填入。 */
     val liveRealtimeModel: String = DEFAULT_REALTIME_MODEL,
     /** 持续监听麦克风：支持边说边做、随时打断；关闭后只用快速文字指令。 */
     val liveContinuousVoice: Boolean = true,
@@ -267,6 +265,7 @@ data class AppSettings(
             stepDelayMs = stepDelayMs.coerceIn(0L, 3000L),
             requestTimeoutSec = requestTimeoutSec.coerceIn(15, 300),
             temperature = temperature.coerceIn(0.0, 1.0),
+            liveTransport = LiveTransportMode.COMPAT,
             liveRealtimeBaseUrl = liveRealtimeBaseUrl.trim().ifBlank { DEFAULT_REALTIME_BASE_URL },
             liveRealtimeApiKey = liveRealtimeApiKey.trim(),
             liveRealtimeModel = liveRealtimeModel.trim().ifBlank { DEFAULT_REALTIME_MODEL }
@@ -281,8 +280,8 @@ data class AppSettings(
         const val DEFAULT_LIMITED_STEPS = 60
         const val DEFAULT_REALTIME_BASE_URL = "wss://api.openai.com/v1/realtime"
         const val DEFAULT_REALTIME_MODEL = "gpt-realtime"
-        const val LIVE_FAST_STEP_DELAY_MS = 140L
-        const val LIVE_VOICE_DEBOUNCE_MS = 620L
+        const val LIVE_FAST_STEP_DELAY_MS = 120L
+        const val LIVE_VOICE_DEBOUNCE_MS = 480L
     }
 }
 

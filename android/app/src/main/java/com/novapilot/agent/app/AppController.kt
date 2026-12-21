@@ -29,9 +29,7 @@ import com.novapilot.agent.core.ImageSupport
 import com.novapilot.agent.core.LlmClient
 import com.novapilot.agent.core.LlmCompletion
 import com.novapilot.agent.core.LlmImage
-import com.novapilot.agent.core.LiveTransportMode
 import com.novapilot.agent.core.LiveUiState
-import com.novapilot.agent.core.RealtimeLlmClient
 import com.novapilot.agent.core.MemoryDigestBuilder
 import com.novapilot.agent.core.MessageRole
 import com.novapilot.agent.core.MessageStatus
@@ -392,16 +390,6 @@ class AppController(
         ChatApiClient().testConnection(draft.sanitized())
     }
 
-    /** 测试 OpenAI Realtime 类 WebSocket：临时连接并请求一句 OK，完成后立即关闭。 */
-    suspend fun testRealtimeConnection(draft: AppSettings): ConnectionTestResult = withContext(Dispatchers.IO) {
-        val client = RealtimeLlmClient(maxTurnsPerConnection = 1)
-        try {
-            client.testConnection(draft.sanitized())
-        } finally {
-            client.close()
-        }
-    }
-
     // region ---------- 实时互动（Skydive 风格） ----------
 
     fun startLive(initialInstruction: String? = null): String? = liveController.start(initialInstruction)
@@ -423,14 +411,6 @@ class AppController(
     fun clearLiveAnnotations() = liveController.clearAnnotations()
 
     fun clearLiveTranscript() = liveController.clearTranscript()
-
-    fun switchLiveTransport(mode: LiveTransportMode) {
-        val current = settingsStore.settings.value
-        if (current.liveTransport != mode) {
-            settingsStore.update(current.copy(liveTransport = mode).sanitized())
-        }
-        liveController.switchTransport(mode)
-    }
 
     // endregion
 

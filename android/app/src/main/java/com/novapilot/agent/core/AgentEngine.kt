@@ -207,7 +207,8 @@ class AgentEngine(
                         correction = correction,
                         warning = combinedWarning,
                         feedback = roundFeedback,
-                        userSteering = steeringNotes.joinToString("\n").takeIf { it.isNotBlank() }
+                        userSteering = steeringNotes.joinToString("\n").takeIf { it.isNotBlank() },
+                        liveMode = params.liveMode
                     )
                     val messages = PromptBuilder.buildApiMessages(
                         history = params.history,
@@ -219,7 +220,7 @@ class AgentEngine(
                         liveProactiveAnnotate = params.liveProactiveAnnotate
                     )
                     try {
-                        rawResponse = callModelWithRetry(settings, messages, listener, stepNo, limit)
+                        rawResponse = callModelWithRetry(settings, messages, listener, stepNo, limit, params.liveMode)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiException) {
@@ -500,9 +501,14 @@ class AgentEngine(
                     currentStep = stepNo
                     // limit <= 0 表示无上限：不主动停下，直到任务完成、向用户提问或用户点击停止
                     if (limit > 0 && currentStep >= limit) break
-                    listener.onPhase(TaskPhase.THINKING, "等待界面稳定…", currentStep + 1, limit)
-                    val settleMs = DecisionPolicy.settleDelayMs(action, settings.stepDelayMs)
-                    if (settleMs > 0) sleeper(settleMs)
+                    listener.onPhase(TaskPhase.THINKING, "查看界面变化…", currentStep + 1, limit)
+                    settleAfterAction(
+                        action = action,
+                        liveMode = params.liveMode,
+                        stepDelayMs = settings.stepDelayMs,
+                        beforeFingerprint = DecisionPolicy.uiFingerprint(observation.copy(screenshotBase64 = null)),
+                        beforeElementsCount = observation.elements.size
+                    )
                 }
             }
         }
@@ -511,6 +517,50 @@ class AgentEngine(
             "已达到最大执行步数（$limit），任务已自动停止。你可以继续发送消息让它接着完成。",
             steps.toList()
         )
+    }
+
+    /**
+     * 动作执行后的停顿：
+     * - 普通任务沿用按动作自适应的固定停顿；
+     * - 实时任务使用 [LiveStepOptimizer.settlePlan]：极短起始等待后每 55ms 盯控件树，
+     *   发现界面变化并留 45ms 尾停顿就立刻进入下一轮，不盲等长加载；
+     *   游戏/画布等无控件树时只做起始短等待，避免无意义轮询。
+     */
+    private suspend fun settleAfterAction(
+        action: AgentAction,
+        liveMode: Boolean,
+        stepDelayMs: Long,
+        beforeFingerprint: String?,
+        beforeElementsCount: Int
+    ) {
+        if (!liveMode) {
+            val settleMs = DecisionPolicy.settleDelayMs(action, stepDelayMs)
+            if (settleMs > 0) sleeper(settleMs)
+            return
+        }
+        val plan = LiveStepOptimizer.settlePlan(action, stepDelayMs)
+        if (plan.baseDelayMs > 0) sleeper(plan.baseDelayMs)
+        if (!plan.shouldPoll || beforeFingerprint == null || beforeElementsCount == 0) return
+        var waited = plan.baseDelayMs
+        while (waited < plan.maxWaitMs) {
+            currentCoroutineContext().ensureActive()
+            sleeper(plan.pollIntervalMs)
+            waited += plan.pollIntervalMs
+            val peek = try {
+                device.observe(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DeviceUnavailableException) {
+                throw e
+            } catch (_: Throwable) {
+                return
+            }
+            val nextFingerprint = DecisionPolicy.uiFingerprint(peek) ?: continue
+            if (nextFingerprint != beforeFingerprint) {
+                if (plan.settleTailMs > 0) sleeper(plan.settleTailMs)
+                return
+            }
+        }
     }
 
     /** 执行 wait：固定等待或条件等待（界面出现指定文字/应用即继续，超时失败）。 */
@@ -818,7 +868,8 @@ class AgentEngine(
         messages: List<ApiMessage>,
         listener: EngineListener,
         stepNo: Int,
-        limit: Int
+        limit: Int,
+        liveMode: Boolean = false
     ): String {
         var lastError: ApiException? = null
         for (attempt in 0..maxRetries) {
@@ -832,7 +883,11 @@ class AgentEngine(
             } catch (e: ApiException) {
                 lastError = e
                 if (!e.retryable || attempt >= maxRetries) throw e
-                val backoffMs = (1200L shl attempt).coerceAtMost(6000L)
+                val backoffMs = if (liveMode) {
+                    LiveStepOptimizer.liveRetryBackoffMs(attempt)
+                } else {
+                    (1200L shl attempt).coerceAtMost(6000L)
+                }
                 val waitMs = maxOf(backoffMs, (e.retryAfterSeconds ?: 0L) * 1000L).coerceAtMost(10_000L)
                 val waitSeconds = ((waitMs + 500L) / 1000L).coerceAtLeast(1L)
                 listener.onPhase(

@@ -102,17 +102,31 @@ object PromptBuilder {
     private const val MAX_HISTORY_ASSET_CHARS = 6000
     private const val MAX_TASK_ASSET_CHARS = 6000
 
-    private val LIVE_MODE_PROMPT: String = """
-【实时互动模式（Skydive 风格，优先执行）
-- 你正在和用户进行连续实时互动：用户随时可能用语音打断、改口或追加要求，新指令永远优先于旧计划。
-- 每一轮都基于最新屏幕观察快速决策：能直接操作就直接操作，不要每步都 think，不要无故 wait；简单判断的 thought 控制在 25 字内。
-- 保留当前正在使用的应用和页面，不要主动 press_home，除非任务明确要求回桌面。
-- 任务完成或确实需要用户回答时立刻 finish / ask_user；系统会自动播报你的简短结论。
-- 屏幕上的青色圆圈、方框、箭头是你自己上一轮留下的标注（会自动消失），不是可点击控件，不要把它们当作界面元素。
+    /**
+     * 实时模式专用精简系统提示词：只保留实时闭环必需的动作与判断顺序，
+     * 避免每一轮都把完整通用提示词（约 3 倍长度）重新发给正常 API，降低首 token 延迟与费用。
+     */
+    private val LIVE_SYSTEM_PROMPT: String = """
+【实时互动模式（Skydive 风格 · 正常 API 极速循环）】
+你是星控 Nova，一个实时操控 Android 手机的 AI 代理。用户随时可能用语音打断、改口或追加要求：新指令永远优先于旧计划。每次只输出一个 JSON 对象，不要 Markdown、不要解释：
+{"thought":"不超过20字：当前界面判断 + 下一步","action":"动作名","args":{...}}
+
+【每轮思考协议】
+1. 先判断是否结束：目标已达成 → finish；确实缺少必须由用户提供的验证码/密码/选择 → ask_user。
+2. 先排除阻碍：有权限框、弹窗、键盘遮挡或加载中，先处理或 wait(until_text/until_app)；不要连续 wait 超过 2 次。
+3. 选最稳的一个动作：带文字控件优先 tap_text；必须坐标时只抄控件「中心(cx,cy)」，标 [禁用] 的不要点；打开应用/网页用 open_app/open_url；返回/回桌面用 press_back/press_home；无文字图标或游戏画面才按最新截图估坐标（当前 W×H，不沿用旧坐标）。
+4. 尽量少步直达：一次只做一个原子动作；连续重复点同一处用 multi_tap，按住移动同时点技能用 combo（最多 30 次点击/15 秒）。禁止调用 think（会把思考浪费成额外一轮请求，把判断直接写进 thought）。
+5. 失败/被阻止/【提醒】界面无变化时立刻换方法，不原样重发同一动作；点击反馈命中错误控件时先返回纠正。
+6. 不主动 press_home；保留当前应用和页面。屏幕上的青色圆圈/方框/箭头是你自己的标注，不是控件。
+7. 外部信息用 web_search/web_fetch；需要豆包等工具时 open_url 打开；资料用 use_asset；图片用 view_image。敏感操作会由系统先请用户确认。
+
+【动作速查】
+open_app{"app":"应用名","package":"可选"}；tap_text{"text":"文字"}；tap{"x":0,"y":0}；long_press{"x":0,"y":0,"duration_ms":600}；multi_tap{"x":0,"y":0,"count":5,"interval_ms":90}；combo{"holds":[{"x":0,"y":0,"duration_ms":2000}],"taps":[{"x":0,"y":0,"count":5,"interval_ms":450,"start_ms":200}]}；type{"text":"内容","target":"可选"}；clear_text{}；swipe{"x1":0,"y1":0,"x2":0,"y2":0,"duration_ms":300}；scroll{"direction":"up|down|left|right","amount":0.5}；press_back{}；press_home{}；press_recents{}；notifications{}；quick_settings{}；open_url{"url":"https://..."}；wait{"until_text":"要出现的文字","timeout_ms":8000,"poll_ms":250} 或 wait{"ms":600}；web_search{"query":"关键词"}；web_fetch{"url":"https://..."}；use_asset{"name":"资源名"}；view_image{"path":"文件名或路径"}；get_clipboard{}；set_clipboard{"text":"文字"}；ask_user{"question":"问题"}；finish{"message":"结果"}。
+示例：{"thought":"已打开设置，下一步进 WLAN","action":"tap_text","args":{"text":"WLAN"}}
 """.trimIndent()
 
 private val LIVE_ANNOTATE_PROMPT: String = """
-- 需要指出某个按钮、图标、位置或解释操作时，可以用 annotate 在屏幕上圈出/框选/画箭头/标点，帮助用户一眼看懂：args={"x":180,"y":80,"x2":220,"y2":120,"shape":"circle|box|arrow|point","text":"这里","duration_ms":2600}。x/y 使用本轮观察的 W×H 坐标空间；circle/point 只需要 x/y，box/arrow 可再给 x2/y2。不要每步都标注，只在指路、提醒或避免点错时使用。
+- 指路或提醒时可以用 annotate 在屏幕上圈出/框选/画箭头/标点：args={"x":180,"y":80,"x2":220,"y2":120,"shape":"circle|box|arrow|point","text":"这里","duration_ms":2600}。x/y 使用本轮观察的 W×H 坐标空间；只在指路、提醒或避免点错时使用，不要每步都标。
 """.trimIndent()
 
 /** 资源库非空时把目录追加到系统提示词末尾；为空时保持基础提示词不变。 */
@@ -122,12 +136,19 @@ fun buildSystemPrompt(
         liveProactiveAnnotate: Boolean = true
     ): String {
         val list = assets.filter { it.name.isNotBlank() }
-        val sb = StringBuilder(SYSTEM_PROMPT)
+        val sb = StringBuilder()
         if (liveMode) {
-            sb.append("\n\n").append(LIVE_MODE_PROMPT)
+            sb.append(LIVE_SYSTEM_PROMPT)
             if (liveProactiveAnnotate) sb.append("\n").append(LIVE_ANNOTATE_PROMPT)
+        } else {
+            sb.append(SYSTEM_PROMPT)
         }
         if (list.isEmpty()) return sb.toString().trimEnd()
+        appendAssetCatalog(sb, list)
+        return sb.toString().trimEnd()
+    }
+
+    private fun appendAssetCatalog(sb: StringBuilder, list: List<AssetItem>) {
         sb.append("\n\n【个人资源库目录（共 ${list.size} 项）】\n")
         sb.append("用户用 @名称 引用的资源会在任务里直接展开；需要其它资料时调用 use_asset {\"name\":\"资源名称\"} 获取完整内容，图片资源会在下一轮附带图片。\n")
         list.sortedBy { it.name.lowercase() }.take(80).forEach { asset ->
@@ -137,7 +158,6 @@ fun buildSystemPrompt(
         if (list.size > 80) {
             sb.append("- （其余 ${list.size - 80} 项已省略，可按名称直接 use_asset）\n")
         }
-        return sb.toString().trimEnd()
     }
 
     fun buildCurrentUserPrompt(
@@ -147,7 +167,8 @@ fun buildSystemPrompt(
         correction: String? = null,
         warning: String? = null,
         feedback: String? = null,
-        userSteering: String? = null
+        userSteering: String? = null,
+        liveMode: Boolean = false
     ): String {
         val sb = StringBuilder()
         sb.append("【用户任务】\n").append(task.trim()).append("\n\n")
@@ -155,14 +176,28 @@ fun buildSystemPrompt(
             sb.append("【用户补充指令（暂停期间追加，优先级高于原计划中的细节）】\n")
             sb.append(userSteering.trim().take(1200)).append("\n\n")
         }
-        sb.append("【已执行步骤】\n")
-        if (stepLog.isEmpty()) {
-            sb.append("（尚未执行任何操作）\n")
+        if (liveMode) {
+            // 实时回合只带最近 8 条短步骤与压缩后的工具反馈：输入更短、模型更快回到最新画面
+            val compactSteps = LiveStepOptimizer.compactStepLog(stepLog)
+            sb.append("【最近动作（从旧到新，最多 8 条）】\n")
+            if (compactSteps.isEmpty()) {
+                sb.append("（尚未执行任何操作）\n")
+            } else {
+                compactSteps.forEach { sb.append(it).append('\n') }
+            }
+            LiveStepOptimizer.compactFeedback(feedback)?.let { compact ->
+                sb.append("\n【上一步工具反馈】\n").append(compact).append("\n")
+            }
         } else {
-            stepLog.forEach { sb.append(it).append('\n') }
-        }
-        if (!feedback.isNullOrBlank()) {
-            sb.append("\n【上一步工具反馈】\n").append(feedback.trim().take(7000)).append("\n")
+            sb.append("【已执行步骤】\n")
+            if (stepLog.isEmpty()) {
+                sb.append("（尚未执行任何操作）\n")
+            } else {
+                stepLog.forEach { sb.append(it).append('\n') }
+            }
+            if (!feedback.isNullOrBlank()) {
+                sb.append("\n【上一步工具反馈】\n").append(feedback.trim().take(7000)).append("\n")
+            }
         }
         sb.append("\n【最新屏幕观察】\n")
         sb.append(ObservationFormatter.format(observation)).append("\n\n")
@@ -173,7 +208,10 @@ fun buildSystemPrompt(
             sb.append("【格式纠正】你上一次输出无法使用：").append(correction.trim())
                 .append("。请重新只输出一个合法的 JSON 对象，不要代码块或多余文字。\n\n")
         }
-        sb.append("请根据最新屏幕决定下一步，只输出一个 JSON 对象。")
+        sb.append(
+            if (liveMode) "请立刻根据最新屏幕决定下一步，只输出一个合法 JSON 对象（thought 不超过 20 字）。"
+            else "请根据最新屏幕决定下一步，只输出一个 JSON 对象。"
+        )
         return sb.toString()
     }
 

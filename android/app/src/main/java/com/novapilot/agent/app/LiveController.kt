@@ -27,7 +27,6 @@ import com.novapilot.agent.core.LiveTransportMode
 import com.novapilot.agent.core.LiveUiState
 import com.novapilot.agent.core.LlmClient
 import com.novapilot.agent.core.PendingConfirmation
-import com.novapilot.agent.core.RealtimeLlmClient
 import com.novapilot.agent.core.RunContext
 import com.novapilot.agent.core.RunParams
 import com.novapilot.agent.core.RunResult
@@ -58,11 +57,11 @@ import java.util.concurrent.ConcurrentHashMap
 private enum class LiveInputSource { TEXT, VOICE, VOICE_PROVISIONAL }
 
 /**
- * 实时互动会话控制器（Skydive 风格）：
- * - 兼容极速：用当前 OpenAI 兼容接口 + AgentEngine 快速闭环；
- * - 原生实时：用 OpenAI Realtime 类 WebSocket 的流式 LlmClient；
- * - 连续语音：系统 SpeechRecognizer 持续 partial 结果，短停顿后先做，最终结果不同再打断重规划；
+ * 实时互动会话控制器（Skydive 风格，正常 API 极速闭环）：
+ * - 固定使用当前生效的 OpenAI 兼容接口与视觉模型（不需要也不保存 Realtime Key）；
+ * - 连续语音：系统 SpeechRecognizer 连续 partial 结果，短停顿后先做，最终结果不同再打断重规划；
  * - 快速文字：随时输入，立即取消旧任务并重新观察；
+ * - 每次动作后由引擎按控件树变化自适应等待，并以精简提示词/步骤历史加速下一轮思考；
  * - 屏幕标注 + 悬浮状态：状态通过 StateFlow 推给悬浮 HUD 与 LiveScreen。
  */
 class LiveController(
@@ -103,7 +102,6 @@ class LiveController(
     @Volatile
     private var ttsReady: Boolean = false
 
-    private var realtimeClient: RealtimeLlmClient? = null
     private val annotationJobs = ConcurrentHashMap<String, Job>()
 
     @Volatile
@@ -134,11 +132,10 @@ class LiveController(
         sessionActive = true
 
         val now = System.currentTimeMillis()
-        val transport = settings.liveTransport
         _state.value = LiveUiState(
             active = true,
             phase = LivePhase.LISTENING,
-            transport = transport,
+            transport = LiveTransportMode.COMPAT,
             micEnabled = false,
             micMuted = !canUseVoice || !settings.liveContinuousVoice,
             statusText = when {
@@ -151,12 +148,8 @@ class LiveController(
         )
         addLog(
             LiveSpeaker.SYSTEM,
-            "实时互动已开启 · ${transport.label}",
-            if (transport == LiveTransportMode.REALTIME) {
-                "模型：${settings.liveRealtimeModel} · 常驻 WebSocket 流式决策"
-            } else {
-                "模型：${settings.activeProfile.displayName(settings.safeActiveSlot)} / ${settings.model}"
-            }
+            "实时互动已开启 · 正常 API 极速循环",
+            "模型：${settings.activeProfile.displayName(settings.safeActiveSlot)} / ${settings.model} · 无需 Realtime Key"
         )
         if (settings.liveContinuousVoice) {
             when {
@@ -175,25 +168,14 @@ class LiveController(
     }
 
     private fun validateSettings(settings: AppSettings): String? {
-        if (settings.liveTransport == LiveTransportMode.REALTIME) {
-            if (!settings.liveRealtimeConfigured) {
-                return "请先在「设置 → 实时互动」填写 Realtime API Key、检查接口地址和模型名称。"
-            }
-            realtimeProtocolError(settings)?.let { return it }
-            return null
-        }
         if (!settings.activeProfile.isConfigured) {
-            return "请先在「设置」填写当前接口的 API Key、Base URL 与模型。"
+            return "请先在「设置」填写当前接口的 API Key、Base URL 与模型（实时互动直接使用正常 API）。"
         }
         if (!settings.visionEnabled) {
             return "实时互动需要看屏幕：请先在「设置」为当前接口打开「视觉模式」。"
         }
         return null
     }
-
-    private fun realtimeProtocolError(settings: AppSettings): String? =
-        com.novapilot.agent.core.RealtimeProtocol.validateBaseUrl(settings.liveRealtimeBaseUrl)
-            ?.let { "$it，请到「设置 → 实时互动」修改。" }
 
     private fun startVoice() {
         val recognizer = ContinuousVoiceRecognizer(
@@ -324,9 +306,6 @@ class LiveController(
         pausedFlag = false
         pendingConfirmation?.complete(false)
         pendingConfirmation = null
-        realtimeClient?.cancelActiveResponse()
-        realtimeClient?.close()
-        realtimeClient = null
         voice?.stop()
         voice = null
         shutdownTts()
@@ -348,32 +327,6 @@ class LiveController(
             lastUpdateAt = System.currentTimeMillis()
         )
         addLog(LiveSpeaker.SYSTEM, reason)
-    }
-
-    /** 切换接入路线；会话进行中切换会结束当前动作并从下一条指令起生效。 */
-    fun switchTransport(mode: LiveTransportMode) {
-        if (!sessionActive) return
-        if (_state.value.transport == mode) return
-        generation += 1
-        runJob?.cancel()
-        runJob = null
-        realtimeClient?.cancelActiveResponse()
-        realtimeClient?.close()
-        realtimeClient = null
-        pendingConfirmation?.complete(false)
-        pendingConfirmation = null
-        _state.update {
-            it.copy(
-                transport = mode,
-                phase = if (pausedFlag) LivePhase.PAUSED else LivePhase.LISTENING,
-                currentAction = "",
-                statusText = "已切换到「${mode.label}」路线，等待你的下一条指令。",
-                notice = "",
-                error = "",
-                lastUpdateAt = System.currentTimeMillis()
-            )
-        }
-        addLog(LiveSpeaker.SYSTEM, "已切换实时接入路线：${mode.label}", mode.summary)
     }
 
     fun submitTextInstruction(raw: String) {
@@ -426,7 +379,6 @@ class LiveController(
         val previous = runJob
         val wasRunning = previous?.isActive == true
         if (wasRunning) {
-            realtimeClient?.cancelActiveResponse()
             addLog(LiveSpeaker.SYSTEM, "已打断旧任务，按新指令重新规划", "旧步骤立即取消，不需要等它完成")
         }
         val now = System.currentTimeMillis()
@@ -464,7 +416,6 @@ class LiveController(
 
     private suspend fun runInstruction(task: String, gen: Int, voiceProvisional: Boolean) {
         val settings = settingsStore.settings.value.sanitized()
-        val transport = _state.value.transport
         val device = deviceProvider() ?: run {
             failRun(gen, "无障碍服务已断开，请到操控中心重新开启。")
             return
@@ -484,12 +435,8 @@ class LiveController(
             writeClipboard = { text -> AndroidClipboard.writeText(appContext, text) },
             imageLoader = { path -> AndroidImageCodec.loadForModel(path) }
         )
-        val engineLlm: LlmClient = when (transport) {
-            LiveTransportMode.COMPAT -> llmFactory()
-            LiveTransportMode.REALTIME -> {
-                realtimeClient ?: RealtimeLlmClient().also { realtimeClient = it }
-            }
-        }
+        // v1.8.1 起实时互动只走正常 OpenAI 兼容接口（同一套 Base URL / Key / 模型）
+        val engineLlm: LlmClient = llmFactory()
 
         val liveDevice = object : DeviceController {
             override suspend fun pressHomeForPreparation() = device.pressHomeForPreparation()

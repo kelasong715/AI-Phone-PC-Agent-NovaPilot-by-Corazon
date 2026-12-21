@@ -9,32 +9,32 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 - 应用内显示名 / 旧称：星控 Nova
 - 工程名：NovaPilot
 - 包名：`com.novapilot.agent`（debug 版为 `com.novapilot.agent.debug`，可与正式版共存）
-- 版本：1.8.0（versionCode 12）
+- 版本：1.8.1（versionCode 13）
 - 最低系统：Android 8.0（API 26）
 - 目标系统：Android 14（API 34）
-- 技术栈：Kotlin + Jetpack Compose（Material 3）+ Android AccessibilityService + 前台服务 / JobScheduler；HTTP 使用系统 `HttpURLConnection`，Realtime WebSocket 使用 OkHttp 4.12.0，JSON 使用 `org.json`，无 Room、无第三方统计 SDK；实时语音使用系统 `SpeechRecognizer` 与 `TextToSpeech`
+- 技术栈：Kotlin + Jetpack Compose（Material 3）+ Android AccessibilityService + 前台服务 / JobScheduler；所有模型请求（含实时互动）统一走系统 `HttpURLConnection` 的 OpenAI 兼容 HTTP API，已移除 OkHttp/Realtime WebSocket 依赖，JSON 使用 `org.json`，无 Room、无第三方统计 SDK；实时语音使用系统 `SpeechRecognizer` 与 `TextToSpeech`
 - 官方说明：本工程为个人侧载使用的完整 Android 项目，release APK 使用本机 debug 证书签名，方便直接安装；上架应用商店前请替换为正式签名并重新评估 Play 政策（例如电池优化白名单权限）。
 
 ---
 
 ## 一、交付物清单
 
-- `NovaPilot-v1.8.0-release.apk`：推荐安装的正式版 APK（已通过 APK v2 签名校验，与 1.0.0～1.7.0 使用同一证书，可直接覆盖升级）
-- `NovaPilot-v1.8.0-debug.apk`：调试版 APK（包名带 `.debug` 后缀，便于和正式版同时安装排查问题）
-- `NovaPilot-1.8.0-source.zip`：完整可重新构建的 Android 工程源码（含 Gradle Wrapper、单元测试、本说明）
+- `NovaPilot-v1.8.1-release.apk`：推荐安装的正式版 APK（已通过 APK v2 签名校验，与 1.0.0～1.8.0 使用同一证书，可直接覆盖升级）
+- `NovaPilot-v1.8.1-debug.apk`：调试版 APK（包名带 `.debug` 后缀，便于和正式版同时安装排查问题）
+- `NovaPilot-1.8.1-source.zip`：完整可重新构建的 Android 工程源码（含 Gradle Wrapper、单元测试、本说明）
 - `README.md`：本使用说明
-- `质量核查报告.md`：编译、单元测试、Lint 与多轮代码审查记录
+- `质量核查报告-v1.8.1.md`：编译、单元测试、Lint 与多轮代码审查记录
 
 ---
 
 ## 二、安装步骤（新手照做即可）
 
-1. 把 `NovaPilot-v1.8.0-release.apk` 发送到安卓手机（微信文件传输助手、数据线、网盘均可）。
+1. 把 `NovaPilot-v1.8.1-release.apk` 发送到安卓手机（微信文件传输助手、数据线、网盘均可）。
 2. 在手机上点开 APK。如果系统提示「禁止安装未知来源应用」，按提示进入设置，允许当前文件管理器或浏览器安装未知应用。
 3. 部分品牌（华为/荣耀/小米/OPPO/vivo 等）会弹出「外部来源应用安全检测」或要求登录账号验证，选择「继续安装 / 仍然安装」即可。
 4. 安装完成后桌面会出现「星控 Nova」图标（深蓝底、渐变星环图标）。
-5. 如果以前装过其他签名的同包名版本导致安装失败，请先在系统里卸载旧版，再重新安装本 APK。1.0.0～1.7.0 可直接覆盖升级到 1.8.0（签名相同），升级后旧设置、多套接口配置与历史会话原样保留；实时互动的新配置项会以默认值自动补齐（无需重新配置原有接口）。
-6. 也可以用 adb 安装：`adb install -r NovaPilot-v1.8.0-release.apk`。
+5. 如果以前装过其他签名的同包名版本导致安装失败，请先在系统里卸载旧版，再重新安装本 APK。1.0.0～1.8.0 可直接覆盖升级到 1.8.1（签名相同），升级后旧设置、多套接口配置与历史会话原样保留；v1.8.1 会把旧版遗留的 Realtime 路线自动归一为正常 API，不需要重新配置原有接口。
+6. 也可以用 adb 安装：`adb install -r NovaPilot-v1.8.1-release.apk`。
 
 > 建议日常使用 release 版；如果需要看调试日志或和正式版同时安装，再用 debug 版。两个包使用同一调试证书，正常不会互相覆盖。
 
@@ -46,7 +46,7 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 
 设置页顶部现在是「API 接口方案」卡片：可以保存 1～6 套接口，每套都有**由你自己填写的备注名称**，不再预设「极速官方 / 省钱中转」这类固定标签。
 
-1. 打开「星控 Nova」，点底部导航栏的「设置」（底部标签从左到右为：星控、实时、资源库、设置、操控中心。v1.8.0 新增「实时」标签）。
+1. 打开「星控 Nova」，点底部导航栏的「设置」（底部标签从左到右为：星控、实时、资源库、设置、操控中心。v1.8.0 新增「实时」标签，v1.8.1 重做其双态动效与正常 API 闭环）。
 2. 首次安装默认只有一套接口，卡片标题显示中性的「接口 1」，备注为空：
    - 服务商：DeepSeek 官方
    - Base URL：`https://api.deepseek.com/v1`
@@ -125,17 +125,19 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 4. 工作模式里每次任务结束（完成、失败或停止），助手气泡下方都会出现「和星控聊聊这次任务」卡片；点它会自动切到对话模式并新建（或复用）一条关联该任务的对话，模型会带着这次任务的完整步骤和结果跟你聊，方便你说「刚才为什么没点中」「下次遇到这种情况怎么办」。
 5. 对话模式也能发图片、按图片名找图、`@` 引用个人资源库、自动切换备用接口；每次切换模式会各自保留之前打开的那条会话，但还没发送的输入和待发图片会被清空。任务执行、回复生成或消息准备期间不能切换模式。
 
-### 第 7 步（可选）：实时互动（Skydive 风格，v1.8.0 新增）
+### 第 7 步（可选）：实时互动（Skydive 风格双动效，v1.8.1 重做）
 
-1. 点底部导航栏的「实时」标签（图标是声波），看到「看见屏幕，听懂你，立刻动手」待机页；首先确保「操控中心」里无障碍服务已开启。
-2. **选择模型接入路线**（待机页两张路线卡片可随时切换，也可在「设置 → 实时互动」里切换）：
-   - **兼容极速（默认）**：直接复用当前生效的 OpenAI 兼容接口与视觉模型，不需要额外填任何配置；实时模式会把步进间隔压到最多 140ms、不自动回桌面、不自动切换备用接口，每一步仍由 `AgentEngine` 观察、决策、执行。使用前该接口必须开启视觉模式（否则开始时会提示去设置打开）。
-   - **原生实时**：在「设置 → 实时互动」单独填写 Realtime 接口地址、API Key 和模型。默认地址 `wss://api.openai.com/v1/realtime`、默认模型 `gpt-realtime`；支持 `gpt-realtime` / `gpt-realtime-mini` 等 GA 模型（`session.type=realtime` + `output_modalities=["text"]`，不发送 beta 请求头），也支持 `gpt-4o-realtime-preview` 等 beta 模型或中转站（旧版 `modalities` + `OpenAI-Beta: realtime=v1` 请求头）。可点「复制当前接口 Key」复用当前 Key，或点「测试 Realtime」验证握手；每套实时配置独立用 Keystore 加密保存，与兼容接口互不影响。
+1. 点底部导航栏的「实时」标签（图标是声波），看到「看见屏幕，听懂你，立刻动手」待机页；首先确保「操控中心」里无障碍服务已开启。待机页只显示一条「当前接口 · 正常 API 极速循环」信息卡（当前接口备注、模型、视觉是否已开），点它可跳到设置。
+2. **只走正常 API，不需要 Realtime Key**：实时互动直接复用你当前选中的那套 OpenAI 兼容接口、Base URL、API Key 与视觉模型，不需要另填 Realtime 地址或 Key，也没有路线切换。使用前给当前接口打开「视觉模式」即可；在右上角切换到「快 key」或「便宜中转」那套接口后，实时互动会跟着用同一套。旧版 v1.8.0 保存过的 Realtime 设置升级后会被自动忽略并归一为正常 API（旧字段仅保留兼容读取，不再被业务使用）。
 3. 点「开始实时互动」即可开始；首次使用语音会申请麦克风权限（Android 11+ 若选择「仅本次允许」也能使用；拒绝授权则仍可用底部文字指令）。
-4. **语音边说边做、随时打断**：开启「持续语音监听」后，系统语音识别的临时文字会显示在 HUD 和实时页顶部；当一段临时识别结果稳定约 620ms，星控会先按它开始执行；如果你继续说、最终识别结果与临时结果意思变化，会自动取消旧动作并按新指令重新观察规划。TTS 播报时会暂停收音，播报结束后恢复。短句「停止 / 暂停 / 继续 / 清除标注 / 静音 / 打开麦克风」会识别为会话命令（带「停止播放音乐」这类长任务不会被误判）。部分手机没有系统语音识别服务时会提示并自动改用文字指令。
-5. **快速文字指令**：实时页底部输入栏始终可用；运行中输入并发送会立刻打断当前动作、按新指令重新规划。实时模式步数无上限，随时可点 HUD、页面或通知栏的「停止」。
-6. **悬浮 HUD 与屏幕标注**：开始后顶部出现可拖动的半透明 HUD，显示呼吸状态灯、当前状态/思考/动作、临时识别文字、步数、延迟、Token、开麦/静音、暂停/继续、停止；敏感操作仍按确认策略展开「允许 / 拒绝」。全屏透明标注层会绘制模型通过 `annotate` 动作发来的青色圆圈、方框、箭头、标点与文字气泡，1.2～8 秒后自动消失（可用页内按钮或语音「清除标注」立即清除）；标注层不拦截触摸，标注本身不是可点击控件。
-7. **如实说明与边界**：本版的「实时」是连续语音监听 + 快速文字打断 + 每轮发送最新截图/控件观察的流式决策（Realtime 路线走 WebSocket 常驻连接并逐轮收 `response.text.delta`），**不是** 30fps 连续视频 / 原生双向音频流；实时期间屏幕不会自动常亮（保持系统常亮设置），建议把星控加入电池优化白名单。未在真机/真实 Realtime API Key 上做端到端验收，首次使用建议先点「测试 Realtime」并观察日志与确认卡片。
+4. **两套 Skydive 动效一眼区分**：
+   - **倾听**：蓝色同心声波涟漪（三层向外缓慢扩散）+ 对称 7 根声波柱，外圈一颗慢速绕行光点；TTS 播报时变为紫色温和声波；HUD 小状态灯同步为慢速扩散涟漪 + 三根声波短柱。
+   - **干活**（连接/思考/执行统一）：高速彗尾星环 + 雷达扫描楔形（拖尾渐淡、前沿最亮）+ 三条倾斜轨道粒子 + 旋转菱形脉冲核心 + 外圈刻度点；HUD 小状态灯同步为高速旋转双星环 + 菱形核心。
+   - 待机为静态呼吸环，暂停为双环暂停符，出错为红色静态感叹号环；不再让所有阶段共用同一套慢弧线动效。
+5. **语音边说边做、随时打断**：开启「持续语音监听」后，系统语音识别的临时文字会显示在 HUD 和实时页顶部；当一段临时识别结果稳定约 480ms，星控会先按它开始执行；如果你继续说、最终识别结果与临时结果意思变化，会自动取消旧动作并按新指令重新观察规划。TTS 播报时会暂停收音，播报结束后恢复。短句「停止 / 暂停 / 继续 / 清除标注 / 静音 / 打开麦克风」会识别为会话命令（「停止播放音乐」这类长任务不会被误判）。部分手机没有系统语音识别服务时会提示并自动改用文字指令。
+6. **快速文字指令与运行思考优化**：实时页底部输入栏始终可用；运行中输入并发送会立刻打断当前动作、按新指令重新规划。每轮只带一份精简的实时系统提示词（判断完成/弹窗→选最稳一个动作→失败立刻换策略，禁止无谓 `think`）与最近 8 条短动作、压缩后的工具反馈（≤2600 字）；步进间隔压到最多 120ms、无步数上限、不自动回桌面。动作执行后先短等（点击/连点 55ms，返回 80ms，打开应用/网页 120ms），随后每 55ms 观察控件树，界面一变再留 45ms 就立刻进入下一轮（点击最多等 360ms、滑动/输入 380ms、系统键 420ms、打开应用/网页 720ms）；游戏/画布无可读控件树时只做起始短等待，不空转轮询。瞬时网络/限流错误用 350→700→1400ms 短退避（最多 2 次重试），比普通任务的 1200ms 起退避更快回到实时节奏。
+7. **悬浮 HUD 与屏幕标注**：开始后顶部出现可拖动的半透明 HUD，显示双态状态灯、当前状态/思考/动作、临时识别文字、步数、延迟、Token、开麦/静音、暂停/继续、停止；敏感操作仍按确认策略展开「允许 / 拒绝」。全屏透明标注层会绘制模型通过 `annotate` 动作发来的青色圆圈、方框、箭头、标点与文字气泡，1.2～8 秒后自动消失（可用页内按钮或语音「清除标注」立即清除）；标注层不拦截触摸，标注本身不是可点击控件。
+8. **如实说明与边界**：本版的「实时」是连续语音监听 + 快速文字打断 + 每轮发送最新截图/控件观察的正常 API 极速闭环，**不是** 30fps 连续视频 / Realtime 双向音频流；实时期间屏幕不会自动常亮（保持系统常亮设置），建议把星控加入电池优化白名单。未在真机 / 真实 API Key 上做端到端验收，动效与 55ms 轮询节奏仅通过编译、单测与静态审查，首次使用请观察日志与确认卡片。
 
 ---
 
@@ -300,17 +302,19 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 - API Key 不参与云备份和设备迁移；每套接口的 Key 分别加密存储；对话记录和设置保存在应用私有目录。
 - 输入框内密码类控件在控件树里会标记为 password，不读取具体内容。
 
-### 9. 实时互动（v1.8.0 新增）
+### 9. 实时互动（v1.8.1 正常 API 极速闭环 + Skydive 双态动效）
 
-- **页面结构**：底部新增「实时」标签。待机页有动态 LiveOrb 球体、两张路线卡片（兼容极速 / 原生实时，直接点选即可切换并写入设置）、「开始实时互动」主按钮和快捷建议 chips；运行态顶部是状态卡（阶段胶囊、路线胶囊、状态文字、临时识别文字、当前指令、步数/延迟/Token/标注数量、思考/动作/结果、确认卡片、开麦静音 / 暂停继续 / 清除标注 / 停止操作条），下方是实时滚动记录与底部快速指令输入栏。
-- **实时数据模型** `core/LiveModels.kt`：`LiveTransportMode`（COMPAT / REALTIME）、`LivePhase`、`LiveSpeaker`、`LiveLogEntry`、`AnnotationShape`（point / circle / arrow / box）、归一化坐标 `LiveAnnotation`、`LiveUiState`、`LiveCommand` 与 `LiveIntentParser`。
-- **Realtime 客户端** `core/RealtimeProtocol.kt` + `core/RealtimeLlmClient.kt`：OkHttp WebSocket 常驻连接，连接时把引擎系统提示写入 `session.instructions`；每轮把最新用户提示（观察文本 + 至多 4 张截图 data URL）作为 `conversation.item.create` 发送，再发 `response.create`，流式收 `response.text.delta` / `response.output_text.delta`，`response.done` 汇总为决策文本与 Token 用量；新指令打断时发送 `response.cancel` 并忽略已取消响应；每 4 轮重连控制上下文；自动兼容 GA（gpt-realtime*）与 beta（gpt-4o-realtime-preview / 常见中转）两套会话格式。
-- **连续语音** `core/ContinuousVoiceRecognizer.kt`：系统 `SpeechRecognizer` 持续监听并开启 partial results，结果/无匹配后自动重启，网络错误退避重试；`pause/resume` 用于 TTS 播报时暂停收音。
-- **会话控制器** `app/LiveController.kt`：维护 `StateFlow<LiveUiState>`；`start/stop/pause/resume/toggleMic/switchTransport/submitTextInstruction/resolveConfirmation/...`；兼容路线直接调用现有 `ChatApiClient`，实时路线使用 `RealtimeLlmClient`，两条路线共用 `AgentEngine` 的安全确认、工具、循环保护与用量统计；实时参数为无步数上限、步进间隔 ≤140ms、不自动回桌面、必须附带截图；拦截 `AgentAction.Annotate` 生成标注并在 1.2～8 秒后自动移除。
-- **悬浮 HUD 与标注层** `accessibility/LiveHudOverlay.kt`：两个 `TYPE_ACCESSIBILITY_OVERLAY` 窗口——顶部可拖动状态 HUD（呼吸灯、标题、partial、步数/延迟、开麦/静音、暂停/继续、停止、确认允许/拒绝）和全屏不拦截触摸的 `AnnotationCanvasView`（圆圈/方框/箭头/标点 + 文字气泡，按归一化坐标随屏幕尺寸缩放，180ms 入场动画）。
-- **引擎动作与提示词**：`AgentAction.Annotate`（`annotate` 及 highlight/mark/circle/draw/标注/圈出/标出/箭头等别名）；`PromptBuilder` 增加 `LIVE_MODE_PROMPT`（新指令优先、每轮快速决策、不主动回桌面、简短 thought）与 `LIVE_ANNOTATE_PROMPT`（何时标注、坐标与形状、时长范围）；普通任务里执行标注会返回「只在实时互动模式中显示」。
-- **系统接线**：`AndroidManifest.xml` 新增 `RECORD_AUDIO` 权限及语音识别/TTS 服务查询；`NovaAccessibilityService` 创建并销毁 Live HUD；`AgentForegroundService` 实时会话期间保持前台与 WakeLock（受「任务期间保持唤醒」设置控制），通知栏停止/暂停/允许/拒绝自动路由到实时控制器；`AppController` 提供 `startLive/stopLive/...` 与 `testRealtimeConnection`；`AppSettings` 新增 `liveTransport`、`liveRealtimeBaseUrl`、`liveRealtimeApiKey`（独立 Keystore 槽位 `api_key_realtime`）、`liveRealtimeModel`、`liveContinuousVoice`、`liveSpeakReplies`、`liveProactiveAnnotate`，旧设置自动使用默认值。
-- **实时互动专属设置卡片**：位于「设置 → 执行与安全」下方，包含路线选择、Realtime 地址/Key（可显示隐藏）/模型、常见模型 chips、「复制当前接口 Key」、「测试 Realtime」、三个语音/标注开关；保存后立即生效。
+- **页面结构**：底部有「实时」标签。待机页有静态呼吸 LiveOrb、「当前接口 · 正常 API 极速循环」信息卡（接口备注 / 模型 / 视觉开关状态，点按去设置）、「开始实时互动」主按钮和快捷建议 chips；运行态顶部是状态卡（阶段胶囊 + 双态动效球 + 状态文字、临时识别、当前指令、步数/延迟/Token/标注数量、思考/动作/结果、确认卡片、开麦静音 / 暂停继续 / 清除标注 / 停止操作条），下方是实时滚动记录与底部快速指令输入栏。顶部状态胶囊按动效态显示「倾听中 / 干活中 / 已暂停 / 需处理」。
+- **实时数据模型** `core/LiveModels.kt`：`LiveTransportMode`（`COMPAT = 正常 API`；`REALTIME` 仅保留兼容旧设置且已停用）、`LiveVisualMode`（IDLE / LISTENING / WORKING / PAUSED / ERROR）、`LivePhase`、`LiveSpeaker`、`LiveLogEntry`、`AnnotationShape`（point / circle / arrow / box）、归一化坐标 `LiveAnnotation`、`LiveUiState.visualMode`、`LiveCommand` 与 `LiveIntentParser`；新增 `LiveSettlePlan` 与 `LiveStepOptimizer`（上下文压缩、动作后稳定计划、短退避）。
+- **只走正常 API**：`AppSettings.sanitized()` 强制 `liveTransport = COMPAT`；`LiveController` 永远用当前生效接口的 `ChatApiClient`（同一套 Base URL / Key / 模型），启动前校验接口已配置且 `visionEnabled=true`。已删除 `RealtimeProtocol.kt`、`RealtimeLlmClient.kt` 及 OkHttp 4.12.0 依赖；`SecretVault`/`SettingsStore` 中旧 Realtime 字段仅保留兼容读取，不再被业务使用。
+- **双态 Skydive 动效**：`LiveScreen.kt` 的 `LiveOrb` 重绘为两套 Canvas 动效——LISTENING 用蓝色（播报转紫）同心涟漪 + 7 根对称声波柱 + 慢速轨道光点；WORKING（连接 / 思考 / 执行统一）用高速彗尾星环 + 雷达扫描楔形 + 三条倾斜轨道粒子 + 旋转菱形脉冲核心 + 外圈刻度；IDLE / PAUSED / ERROR 各有静态变体。`LiveHudOverlay.kt` 的 `LivePulseDotView` 同步按 `phase` 区分：倾听时慢速涟漪 + 三根短柱，干活时高速旋转双星环 + 菱形核心，暂停/出错/待机静态标识。
+- **运行思考优化**：`PromptBuilder` 新增精简专用 `LIVE_SYSTEM_PROMPT`（实时模式不再拼接完整通用系统提示词，保留「实时互动模式」「新指令永远优先」与条件 `annotate` 提示）与实时专用上下文（最近 8 条单行 ≤150 字动作 + ≤2600 字压缩工具反馈）；`AgentEngine` 在实时模式使用 350→700→1400ms（封顶 1800ms）短退避，并在设备动作后走 `LiveStepOptimizer.settlePlan`：短起始等待后每 55ms `observe(false)` 比较「仅控件树」指纹（不把截图哈希混入轮询比较），变化即停并留 45ms 尾停顿，打开应用/网页最多 720ms；无控件树（游戏/画布）只做起始短等待不轮询。实时参数：无步数上限、`stepDelayMs ≤120ms`、不自动回桌面、不自动切换备用接口。
+- **连续语音** `core/ContinuousVoiceRecognizer.kt`：系统 `SpeechRecognizer` 持续监听并开启 partial results，结果/无匹配后自动重启，网络错误退避重试；`pause/resume` 用于 TTS 播报时暂停收音；临时结果稳定约 `480ms` 先提交，最终结果差异大时打断重规划。
+- **会话控制器** `app/LiveController.kt`：维护 `StateFlow<LiveUiState>`；`start/stop/pause/resume/toggleMic/submitTextInstruction/resolveConfirmation/...`（已移除 `switchTransport` 与 Realtime 客户端字段）；实时任务统一调用 `AgentEngine`，保留安全确认、工具、循环保护与用量统计；拦截 `AgentAction.Annotate` 生成标注并在 1.2～8 秒后自动移除。
+- **悬浮 HUD 与标注层** `accessibility/LiveHudOverlay.kt`：两个 `TYPE_ACCESSIBILITY_OVERLAY` 窗口——顶部可拖动状态 HUD（双态状态灯、标题、partial、步数/延迟、开麦/静音、暂停/继续、停止、确认允许/拒绝）和全屏不拦截触摸的 `AnnotationCanvasView`（圆圈/方框/箭头/标点 + 文字气泡，按归一化坐标随屏幕尺寸缩放，180ms 入场动画）。
+- **引擎动作与提示词**：`AgentAction.Annotate`（`annotate` 及 highlight/mark/circle/draw/标注/圈出/标出/箭头等别名）；`PromptBuilder.buildSystemPrompt(liveMode=true)` 只返回精简实时协议 + 启用时的标注提示 + 资源库目录；`buildCurrentUserPrompt(liveMode=true)` 使用压缩步骤/反馈且 `buildApiMessages` 透传实时标记；普通任务里执行标注仍返回「只在实时互动模式中显示」。
+- **系统接线**：`AndroidManifest.xml` 有 `RECORD_AUDIO` 权限及语音识别/TTS 服务查询；`NovaAccessibilityService` 创建并销毁 Live HUD；`AgentForegroundService` 实时会话期间保持前台与 WakeLock（受「任务期间保持唤醒」设置控制），通知栏停止/暂停/允许/拒绝自动路由到实时控制器；`AppController` 提供 `startLive/stopLive/...`（已移除 `testRealtimeConnection` 与 `switchLiveTransport`）；`AppSettings` 保留 `liveTransport`（归一为 COMPAT）、旧字段 `liveRealtimeBaseUrl/liveRealtimeApiKey/liveRealtimeModel`（仅兼容读取）及 `liveContinuousVoice/liveSpeakReplies/liveProactiveAnnotate` 三个有效开关。
+- **实时互动设置卡片**：位于「设置 → 执行与安全」下方，改为只读信息卡展示当前接口（备注 / 模型 / 视觉状态）+ 运行思考逻辑说明 + 三个开关（持续语音监听、语音播报关键结果、屏幕实时标注）；不再出现 Realtime 地址 / Key / 模型、路线选择或「测试 Realtime」；保存后立即生效。
 
 ---
 
@@ -388,7 +392,7 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 - `service/`：前台守护服务（v1.5.2 处理暂停/继续与确认/拒绝 action、唤醒锁每 15 分钟续期）、JobScheduler 保活服务、开机广播接收器。
 - `ui/`：深色玻璃拟态风格 Compose 页面（`NovaRoot` 底部四标签：星控 / 资源库 / 设置 / 操控中心；**v1.6.0 的「星控」页顶部「对话模式 / 工作模式」分段开关、独立欢迎页与星控记忆卡、生成个人观察报告入口、对话推荐问题、思考中占位卡、工作模式「和星控聊聊这次任务」反馈卡与「来自工作记录」标签、对话生成停止按钮、按模式过滤的历史抽屉与模式胶囊、按模式区分的删除/清空文案**；右上角多接口菜单、输入栏视觉/回桌面开关胶囊、暂停/继续输入与补充指令、Token 用量消息底栏、失败切换提示卡片、待发图片缩略图与发送准备进度/禁用态、相册多选、`@` 资源底部弹层菜单、消息附件与引用胶囊；**`AssetsScreen` 个人资源库页**：分类筛选 chips、备份导出/导入按钮与结果提示、搜索、新建/编辑文本与图片资源弹窗（带 `imePadding`）、删除确认、空状态/分类无结果/筛选无结果状态与任务中禁用；设置页多接口卡片、自定义备注、**费用估算单价折叠编辑、Token 用量与费用统计卡片（今日/累计/清零）、失败自动切换备用与开始前回桌面开关**、一键扫描模型与可搜索模型选择弹窗；操控中心任务执行偏好卡片与更新后的胶囊预览）、主题、通用组件、轻量 Markdown 渲染。
 - `res/`：字符串、颜色、主题、无障碍配置、通知小图标、自适应启动图标、备份排除规则。
-- `app/src/test/`：**24 个纯 JVM 单元测试类，共 260 个测试用例**。v1.8.0 新增 `LiveRealtimeV180Test` 12 个用例（实时短指令解析与口语前缀、临时/最终语音一致性、标注归一化与时长范围、实时 UI 状态、Realtime URL 规范化、GA/beta 双协议 session.update 与 response.create、user item 文本 + 最多 4 张图、流式文本/完成/错误事件与 usage 解析、实时提示词开关、`annotate` 动作解析、实时设置默认值与 sanitize）；v1.7.0 新增 `DecisionLogicV170Test` 16 个用例（点击自动校准、MultiTap 校准、落点/禁用/最近控件反馈、自适应停顿、控件树+截图联合指纹、重复第 2 次提醒/第 3 次阻止与 A-B-A-B 循环、条件等待解析与执行成功/超时、禁用标记、六步提示词、引擎校准反馈、重复阻止、游戏画布截图变化不误判停滞）；v1.6.1 新增 `ClickPrecisionV161Test` 8 个用例（1264×2800 / 1080×2400 / 720×1280 / 横屏画布尺寸换算、真实点击点与画布往返误差 ≤1.5px、控件 bounds 缩放与中心对齐、画布内不缩放、旧全屏像素坐标被画布范围拦截、落点命中最小有文字控件、观察文案声明坐标与附图一致、系统提示词无旧大坐标示例且示例在 360×640 画布内合法）；v1.6.0 的 `V160DualModeTest` 13 个、v1.5.2 的 `V152FeaturesTest` 11 个与全部历史用例保持通过。
+- `app/src/test/`：**25 个纯 JVM 单元测试类，共 265 个测试用例**。v1.8.1 新增 `LiveOptV181Test` 10 个用例（视觉状态映射、步骤压缩、反馈压缩、动作后稳定计划、短退避节奏、精简实时提示词不含通用系统提示、实时当前提示只带末 8 条动作与压缩反馈、引擎控件树变化即停并留 45ms 尾停顿、无控件树不轮询、实时重试 350ms 对普通 1200ms），并同步更新 `LiveRealtimeV180Test` 为 7 个正常 API 用例（移除 Realtime URL / GA-beta 协议 / 流式事件等测试，保留短指令解析、语音一致性、标注归一化、实时 UI 状态、提示词开关、annotate 解析、设置默认值与 sanitize）；v1.7.0 新增 `DecisionLogicV170Test` 16 个用例（点击自动校准、MultiTap 校准、落点/禁用/最近控件反馈、自适应停顿、控件树+截图联合指纹、重复第 2 次提醒/第 3 次阻止与 A-B-A-B 循环、条件等待解析与执行成功/超时、禁用标记、六步提示词、引擎校准反馈、重复阻止、游戏画布截图变化不误判停滞）；v1.6.1 新增 `ClickPrecisionV161Test` 8 个用例（1264×2800 / 1080×2400 / 720×1280 / 横屏画布尺寸换算、真实点击点与画布往返误差 ≤1.5px、控件 bounds 缩放与中心对齐、画布内不缩放、旧全屏像素坐标被画布范围拦截、落点命中最小有文字控件、观察文案声明坐标与附图一致、系统提示词无旧大坐标示例且示例在 360×640 画布内合法）；v1.6.0 的 `V160DualModeTest` 13 个、v1.5.2 的 `V152FeaturesTest` 11 个与全部历史用例保持通过。
 
 重新构建的环境要求：
 
@@ -416,7 +420,7 @@ Set-Location 'E:\projects\NovaPilot'
 
 ## 八、已知限制与如实说明
 
-1. 本次开发环境没有安卓真机，也没有安装模拟器，因此以下内容均**没有做真机运行验收**：原有手势（多指组合手势、连续点击、取消打断手势）、截屏、悬浮胶囊、前台服务通知、JobScheduler 保活、厂商自启动跳转、多接口菜单与设置卡片；v1.5.0 新增的相册多选（Photo Picker）、待发图片缩略图与移除、消息图片气泡、视觉开关胶囊、`@` 资源选择菜单、资源库列表/搜索/编辑弹窗/删除确认、剪贴板读写、带用户附图的多模态请求、无障碍页面内的资源库页；v1.5.1 的发送图片异步准备进度与取消、后台缩略图 LRU 缓存、EXIF 方向纠正效果、Android 9+ HEIC/HEIF 系统解码转换与 Android 8.x 提示、`@` 底部弹层与键盘避让、资源编辑弹窗 `imePadding`、分类筛选 chips 组合搜索、系统文件选择器导出/导入资源库 ZIP 备份、孤立附件清理与启动暂存清理、模型等待心跳在真实网络下的刷新与停止断开连接；以及 **v1.5.2 的悬浮胶囊拖动/收起/任务期间屏幕常亮、高优先级确认与完成通知及通知栏暂停/继续/确认操作、暂停/继续与暂停期间补充指令取消原动作、连续 3 步提醒与 6 步自动暂停防打转、Token 用量/费用统计与单价编辑、401/402/403/429 自动切换备用接口、输入文字在 `ACTION_SET_TEXT` 失败后的剪贴板粘贴兜底、快捷设置磁贴一键切换接口、步骤检查点落盘与进程中断后保留展示**；以及 **v1.6.0 的双模式分段开关与完整前端布局（欢迎页、记忆卡、思考中卡片、反馈卡、报告入口）、对话真实流式等待与停止按钮、个人观察报告生成效果、从工作记录进入对话后的上下文理解、模式切换时的草稿与待发图片清理、历史抽屉按模式过滤/标签/模式胶囊、对话模式发图与 `@` 资源菜单及键盘避让、对话与工作分别 40 条会话裁剪、报告/对话自动切换备用接口与用量计入统计**。已实际通过的是完整编译（编译警告 0）、**24 个测试类共 260 个 JVM 单元测试全部通过（0 失败 / 0 错误 / 0 跳过）**、Android Lint（0 错误，1 个既有 `ObsoleteSdkInt` 图标目录警告，另对 `ClickableViewAccessibility`/`SetTextI18n` 作了类级抑制）、APK 清单/版本号/v2 签名校验与多轮静态代码审查。**v1.6.1 新增的观察画布与截图同尺寸链路、1280px 截图清晰度与 68→36 JPEG 逐级压缩兜底、tap / 长按 / 连点 / 组合手势 / 滑动画布坐标换算、点击落点命中控件提示、提示词动态坐标规则，均未在真机上做端到端验证**，需安装后重点观察微信聊天列表、小字列表与游戏摇杆等多指/视觉点击场景。**v1.7.0 新增的 BFS + 交互控件优先观察、禁用控件标记、点击自动校准、重复动作拦截/循环提醒、截图哈希联合指纹、条件等待轮询与自适应停顿同样只经过 JVM 单元测试与编译/打包验证，未做真机端到端验收**；安装后建议重点确认：靠近按钮边缘点击是否自动落回中心、连续重复无效点击是否在第 3 次被拦住、条件等待是否在目标文字出现后立即继续、连续 6 步界面未变化时是否暂停等待确认。**v1.8.0 新增的实时互动（Skydive 风格）同样只经过 JVM 单元测试、Lint 与编译/打包验证：系统 SpeechRecognizer 连续语音与 partial 打断、TTS 播报暂停收音、悬浮 HUD 拖动与权限、标注层绘制、Realtime WebSocket 握手与 GA/beta 协议兼容、`response.text.delta` 流式拼接与 `response.cancel` 打断、前台服务/通知栏实时路由、麦克风权限申请等均未在真机或真实 Realtime API Key 上做端到端验收**；首次使用建议先点「测试 Realtime」，并重点观察：说完一半是否能先执行、继续说是否打断重规划、TTS 是否被误收音、标注是否落在正确位置且自动消失、切换应用后 HUD 与通知栏按钮是否可用。
+1. 本次开发环境没有安卓真机，也没有安装模拟器，因此以下内容均**没有做真机运行验收**：原有手势（多指组合手势、连续点击、取消打断手势）、截屏、悬浮胶囊、前台服务通知、JobScheduler 保活、厂商自启动跳转、多接口菜单与设置卡片；v1.5.0 新增的相册多选（Photo Picker）、待发图片缩略图与移除、消息图片气泡、视觉开关胶囊、`@` 资源选择菜单、资源库列表/搜索/编辑弹窗/删除确认、剪贴板读写、带用户附图的多模态请求、无障碍页面内的资源库页；v1.5.1 的发送图片异步准备进度与取消、后台缩略图 LRU 缓存、EXIF 方向纠正效果、Android 9+ HEIC/HEIF 系统解码转换与 Android 8.x 提示、`@` 底部弹层与键盘避让、资源编辑弹窗 `imePadding`、分类筛选 chips 组合搜索、系统文件选择器导出/导入资源库 ZIP 备份、孤立附件清理与启动暂存清理、模型等待心跳在真实网络下的刷新与停止断开连接；以及 **v1.5.2 的悬浮胶囊拖动/收起/任务期间屏幕常亮、高优先级确认与完成通知及通知栏暂停/继续/确认操作、暂停/继续与暂停期间补充指令取消原动作、连续 3 步提醒与 6 步自动暂停防打转、Token 用量/费用统计与单价编辑、401/402/403/429 自动切换备用接口、输入文字在 `ACTION_SET_TEXT` 失败后的剪贴板粘贴兜底、快捷设置磁贴一键切换接口、步骤检查点落盘与进程中断后保留展示**；以及 **v1.6.0 的双模式分段开关与完整前端布局（欢迎页、记忆卡、思考中卡片、反馈卡、报告入口）、对话真实流式等待与停止按钮、个人观察报告生成效果、从工作记录进入对话后的上下文理解、模式切换时的草稿与待发图片清理、历史抽屉按模式过滤/标签/模式胶囊、对话模式发图与 `@` 资源菜单及键盘避让、对话与工作分别 40 条会话裁剪、报告/对话自动切换备用接口与用量计入统计**。已实际通过的是完整编译（编译警告 0）、**25 个测试类共 265 个 JVM 单元测试全部通过（0 失败 / 0 错误 / 0 跳过）**、Android Lint（0 错误，1 个既有 `ObsoleteSdkInt` 图标目录警告，另对 `ClickableViewAccessibility`/`SetTextI18n` 作了类级抑制）、APK 清单/版本号/v2 签名校验与多轮静态代码审查。**v1.6.1 新增的观察画布与截图同尺寸链路、1280px 截图清晰度与 68→36 JPEG 逐级压缩兜底、tap / 长按 / 连点 / 组合手势 / 滑动画布坐标换算、点击落点命中控件提示、提示词动态坐标规则，均未在真机上做端到端验证**，需安装后重点观察微信聊天列表、小字列表与游戏摇杆等多指/视觉点击场景。**v1.7.0 新增的 BFS + 交互控件优先观察、禁用控件标记、点击自动校准、重复动作拦截/循环提醒、截图哈希联合指纹、条件等待轮询与自适应停顿同样只经过 JVM 单元测试与编译/打包验证，未做真机端到端验收**；安装后建议重点确认：靠近按钮边缘点击是否自动落回中心、连续重复无效点击是否在第 3 次被拦住、条件等待是否在目标文字出现后立即继续、连续 6 步界面未变化时是否暂停等待确认。**v1.8.0 引入、v1.8.1 重做的实时互动（Skydive 风格）同样只经过 JVM 单元测试、Lint 与编译/打包验证：系统 SpeechRecognizer 连续语音与 partial 打断、TTS 播报暂停收音、悬浮 HUD 拖动与权限、标注层绘制、前台服务/通知栏实时路由、麦克风权限申请均未在真机验收；v1.8.1 新增的倾听/干活双态 LiveOrb 与 HUD 状态灯动效、55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避、精简实时提示词与上下文字数压缩、实时设置卡片改版同样未在真机 / 真实 API Key 上做端到端验收**；首次使用请重点观察：倾听与干活两种动效是否一眼可区分、动作后界面一变是否立刻继续、游戏无可读控件树时是否只做短起始等待、语音说完一半是否先执行且继续说会打断重规划、TTS 是否被误收音、标注是否落在正确位置并自动消失、切换应用后 HUD 与通知栏按钮是否可用。
 2. 多模态链路未用真实 API Key 端到端验证：开发环境没有可用的 DeepSeek 官方或第三方 Key，因此「相册选图 → 压缩 → 发送给真实模型 → 模型理解图片」只在 JVM 单测里验证了请求体结构、Base64/顺序/`detail=auto`、截屏兼容、视觉不支持判定等；模型返回「不支持图片」的状态码/关键词判定（400/415/422 + 关键词）是工程化启发式，不同服务商文案可能不同。DeepSeek 官方默认地址 `https://api.deepseek.com/v1`、模型 `deepseek-flash`（对应 DeepSeek-V4.1-Flash-1214）与 `/models` 接口沿用此前无效 Key 探测结果（返回 401，地址可达），安装后请先「测试连接」并实际发一张图确认模型权限。
 3. 图片输入限制：支持 png/jpg/jpeg/webp/bmp/gif，Android 9 及以上额外支持 heic/heif 自动转 JPEG（Android 8.x 会提示先转格式，AVIF 不支持），单张源文件 ≤12MB，每条消息最多 4 张（屏幕截图另外附加、不占这 4 张名额）；GIF 按静态首帧解码；透明区域会铺白底；发送前会读取 EXIF 方向标记自动旋转/镜像纠正（v1.5.1 新增，纯控件/无 EXIF 图片按原样处理），再缩放到最长边 ≤1600px、JPEG 质量 84。HEIC 转换调用系统 `ImageDecoder`，未在真机验证所有厂商机型；失败时会明确提示转成 JPG/PNG 后重试。原图副本保留在应用私有目录；删除会话/清空/40 条上限淘汰与会话引用清理，启动时清理 24 小时前尚未使用的暂存图片。
 4. 图片名自动识别受 Android 分区存储限制：只扫描应用私有目录（根、attachments、assets、images，最大深度 2、最多 600 个文件）、`getExternalFilesDir(null)`、可读的公共 Pictures/Downloads/Documents/DCIM 与资源库图片目录；不会申请「所有文件访问」权限。找不到、名称歧义、图片损坏或超过上限都会明确提示，不会假装看到图；如果不同目录存在同名文件，会按扫描顺序命中，建议避免重名或直接用相册选择。
@@ -446,6 +450,16 @@ Set-Location 'E:\projects\NovaPilot'
 ---
 
 ## 十、更新记录
+
+### v1.8.1（相对 v1.8.0：正常 API 单路线 + Skydive 双态动效 + 运行思考闭环优化）
+
+- **移除 Realtime Key / WebSocket 路线**：删除 `RealtimeProtocol.kt`、`RealtimeLlmClient.kt` 与 OkHttp 4.12.0 依赖；实时互动固定走当前生效的正常 OpenAI 兼容 API（同一 Base URL / Key / 模型，快速/便宜两套接口切换后实时也跟随生效）。`AppSettings.sanitized()` 强制 `liveTransport=COMPAT`，旧 `liveRealtime*` 字段仅保留兼容读取；移除「测试 Realtime」「切换路线」界面与控制器入口，设置页改为只读信息卡（当前接口 / 模型 / 视觉状态）+ 三个语音/标注开关。
+- **倾听 / 干活双态 Skydive 动效**：`LiveOrb` 重绘——LISTENING 为蓝色慢速同心涟漪 + 7 根对称声波柱 + 慢速轨道光点（播报转紫）；WORKING 为高速彗尾星环 + 雷达扫描楔形 + 三条倾斜轨道粒子 + 旋转菱形脉冲核心 + 外圈刻度；IDLE / PAUSED / ERROR 静态变体。HUD 的 `LivePulseDotView` 同步按 phase 切换（倾听慢涟漪 + 三短柱 / 干活高速双星环 + 菱形核心），状态胶囊改为「倾听中 / 干活中 / 已暂停 / 需处理」。
+- **运行思考闭环优化**：
+  - `PromptBuilder` 新增精简专用 `LIVE_SYSTEM_PROMPT`（实时模式不再拼接完整通用系统提示词，约 1400 字，保留「实时互动模式」「新指令永远优先」与条件 `annotate` 提示），实时当前提示只带最近 8 条单行 ≤150 字动作与 ≤2600 字压缩工具反馈。
+  - `AgentEngine`：实时模式重试改为 350→700→1400ms（封顶 1800ms）短退避；动作后按 `LiveStepOptimizer.settlePlan` 先短等（点击/连点/长按 55ms、滑动/输入 55ms、返回/通知 80ms、打开应用/网页 120ms），有可读控件树时每 55ms `observe(false)` 比对仅控件树指纹，变化后留 45ms 尾停顿立即返回（点击最多 360ms、滑动/输入 380ms、系统键 420ms、打开应用/网页 720ms）；无可读控件树的游戏/画布只做起始短等待不轮询。
+  - `LIVE_FAST_STEP_DELAY_MS` 降为 120ms，`LIVE_VOICE_DEBOUNCE_MS` 降为 480ms；无步数上限、不自动回桌面、不自动切换备用接口、强制视觉均保留。
+- **质量验证**：版本升至 `versionCode 13` / `versionName 1.8.1`；新增 `LiveOptV181Test` 10 个用例，更新 `LiveRealtimeV180Test` 为 7 个正常 API 用例，合计 **25 个测试类 265 个用例全部通过（0 失败 / 0 错误 / 0 跳过）**；Android Lint 0 错误、1 个既有 `ObsoleteSdkInt` 警告；debug/release APK 打包成功并通过 v2 签名与版本清单校验（`package com.novapilot.agent`、versionCode 13、versionName 1.8.1）：release `10,388,237` 字节 SHA-256 `5ea6802b00cd3246a789c389918e395d56508b3c0626353cec993d4733de143d`，debug `16,260,969` 字节 SHA-256 `59f23d9655c9f1fe899649ea0b2e1c81fcd0addbf82801574fda23cb7a9ee099`。详细核查见 `质量核查报告-v1.8.1.md`。未做真机 / 真实 API Key 端到端验收；Windows 端暂未同步实时互动。
 
 ### v1.8.0（相对 v1.7.0：新增 Skydive 风格实时互动）
 

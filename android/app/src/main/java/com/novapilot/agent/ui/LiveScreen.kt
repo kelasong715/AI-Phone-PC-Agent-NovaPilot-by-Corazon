@@ -42,9 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
@@ -74,10 +72,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -92,8 +92,8 @@ import com.novapilot.agent.core.AppSettings
 import com.novapilot.agent.core.LiveLogEntry
 import com.novapilot.agent.core.LivePhase
 import com.novapilot.agent.core.LiveSpeaker
-import com.novapilot.agent.core.LiveTransportMode
 import com.novapilot.agent.core.LiveUiState
+import com.novapilot.agent.core.LiveVisualMode
 import com.novapilot.agent.ui.components.GlassDivider
 import com.novapilot.agent.ui.components.GradientButton
 import com.novapilot.agent.ui.components.GradientTitle
@@ -106,6 +106,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
@@ -190,7 +191,13 @@ fun LiveScreen(
             }
             StatusPill(
                 text = when {
-                    state.active -> state.transport.shortLabel
+                    state.active -> when (state.visualMode) {
+                        LiveVisualMode.LISTENING -> "倾听中"
+                        LiveVisualMode.WORKING -> "干活中"
+                        LiveVisualMode.PAUSED -> "已暂停"
+                        LiveVisualMode.ERROR -> "需处理"
+                        LiveVisualMode.IDLE -> "待机"
+                    }
                     accessibilityConnected -> "就绪"
                     else -> "需无障碍"
                 },
@@ -267,7 +274,6 @@ fun LiveScreen(
                     )
                 } else {
                     IdleHeroCard(
-                        controller = controller,
                         settings = settings,
                         accessibilityConnected = accessibilityConnected,
                         onGoControlCenter = onGoControlCenter,
@@ -402,7 +408,6 @@ fun LiveScreen(
 
 @Composable
 private fun IdleHeroCard(
-    controller: AppController,
     settings: AppSettings,
     accessibilityConnected: Boolean,
     onGoControlCenter: () -> Unit,
@@ -411,7 +416,9 @@ private fun IdleHeroCard(
     onStartWith: (String) -> Unit
 ) {
     val activeConfigured = settings.activeProfile.isConfigured
-    val realtimeConfigured = settings.liveRealtimeConfigured
+    val visionReady = settings.visionEnabled
+    val profileName = settings.activeProfile.displayName(settings.safeActiveSlot)
+    val modelName = settings.model.ifBlank { "未填模型" }
     NovaCard(contentPadding = PaddingValues(16.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             LiveOrb(active = false, phase = LivePhase.IDLE, modifier = Modifier.size(132.dp))
@@ -424,8 +431,9 @@ private fun IdleHeroCard(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "持续观察屏幕变化：语音说到一半就能先做，继续说会打断旧动作并按新内容重来；" +
-                    "也可以直接打字，关键位置还能在屏幕上圈出来。",
+                text = "不需要 Realtime Key：直接使用你当前选中的正常 API 与视觉模型。" +
+                    "倾听时是蓝色声波，开始思考/执行后切换为高速星环；" +
+                    "支持边说边做、随时打断，关键位置还能在屏幕上圈出来。",
                 color = NovaColors.TextSecondary,
                 fontSize = 12.5.sp,
                 lineHeight = 18.sp,
@@ -433,32 +441,57 @@ private fun IdleHeroCard(
             )
             Spacer(Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            val shape = RoundedCornerShape(16.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(Color(0x1A5FE8FF))
+                    .border(1.dp, NovaColors.Cyan.copy(alpha = 0.35f), shape)
+                    .clickable(onClick = onGoSettings)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                RouteCard(
-                    modifier = Modifier.weight(1f),
-                    selected = settings.liveTransport == LiveTransportMode.COMPAT,
-                    icon = Icons.Rounded.Bolt,
-                    title = "兼容极速",
-                    tag = "零配置",
-                    subtitle = "${settings.activeProfile.displayName(settings.safeActiveSlot)} · ${settings.model.ifBlank { "未填模型" }}",
-                    available = activeConfigured,
-                    onClick = { controller.switchLiveTransport(LiveTransportMode.COMPAT) }
-                )
-                RouteCard(
-                    modifier = Modifier.weight(1f),
-                    selected = settings.liveTransport == LiveTransportMode.REALTIME,
-                    icon = Icons.Rounded.GraphicEq,
-                    title = "原生实时",
-                    tag = "WebSocket",
-                    subtitle = "${settings.liveRealtimeModel.ifBlank { "未填模型" }} · ${if (realtimeConfigured) "已配置" else "待配置"}",
-                    available = realtimeConfigured,
-                    onClick = { controller.switchLiveTransport(LiveTransportMode.REALTIME) }
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(NovaColors.Cyan.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = NovaColors.Cyan,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "当前接口 · 正常 API 极速循环",
+                            color = NovaColors.TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "$profileName · $modelName",
+                            color = NovaColors.TextSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    StatusPill(
+                        text = if (visionReady) "视觉已开" else "视觉未开",
+                        color = if (visionReady) NovaColors.Success else NovaColors.Warning
+                    )
+                }
             }
-            if (settings.liveTransport == LiveTransportMode.REALTIME && !realtimeConfigured) {
+            if (!activeConfigured || !visionReady) {
                 Spacer(Modifier.height(9.dp))
                 Row(
                     modifier = Modifier
@@ -471,9 +504,14 @@ private fun IdleHeroCard(
                     Icon(Icons.Rounded.Warning, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "原生实时还缺 Realtime API Key / 地址，点这里去配置。",
+                        text = when {
+                            !activeConfigured && !visionReady -> "当前接口还没配好（API Key / 地址 / 模型），且未打开视觉模式。"
+                            !activeConfigured -> "当前接口还没配好：请先填写 API Key、地址和模型。"
+                            else -> "实时互动要看见屏幕：请在设置里为当前接口打开「视觉模式」。"
+                        },
                         color = NovaColors.Warning,
                         fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
@@ -487,13 +525,6 @@ private fun IdleHeroCard(
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
-            } else if (settings.liveTransport == LiveTransportMode.COMPAT && !activeConfigured) {
-                Spacer(Modifier.height(9.dp))
-                Text(
-                    text = "当前接口还没配置完整，请先到设置里填写 API Key、地址和模型。",
-                    color = NovaColors.Warning,
-                    fontSize = 11.5.sp
-                )
             }
 
             Spacer(Modifier.height(14.dp))
@@ -536,75 +567,6 @@ private fun IdleHeroCard(
 }
 
 @Composable
-private fun RouteCard(
-    modifier: Modifier,
-    selected: Boolean,
-    icon: ImageVector,
-    title: String,
-    tag: String,
-    subtitle: String,
-    available: Boolean,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val borderColor = if (selected) NovaColors.Cyan.copy(alpha = 0.75f) else Color(0x33FFFFFF)
-    val bg = if (selected) {
-        Brush.verticalGradient(listOf(Color(0x333C9FC8), Color(0x221B2A52)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color(0x08FFFFFF)))
-    }
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) NovaColors.Cyan else NovaColors.TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = title,
-                color = NovaColors.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "已选择",
-                    tint = NovaColors.Cyan,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = tag,
-            color = if (available) NovaColors.Success else NovaColors.Warning,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = subtitle,
-            color = NovaColors.TextSecondary,
-            fontSize = 10.5.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 14.sp
-        )
-    }
-}
-
-@Composable
 private fun ActiveStatusCard(
     controller: AppController,
     settings: AppSettings,
@@ -616,16 +578,34 @@ private fun ActiveStatusCard(
     val phaseColor = livePhaseColor(state.phase)
     NovaCard(contentPadding = PaddingValues(15.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LiveOrb(active = true, phase = state.phase, modifier = Modifier.size(76.dp))
+            LiveOrb(
+                active = true,
+                phase = state.phase,
+                speaking = state.speaking,
+                modifier = Modifier.size(76.dp)
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(text = state.phase.label, color = phaseColor)
-                    Spacer(Modifier.width(6.dp))
                     StatusPill(
-                        text = state.transport.shortLabel,
-                        color = if (state.transport == LiveTransportMode.REALTIME) NovaColors.Violet else NovaColors.Cyan,
-                        showDot = false
+                        text = when (state.visualMode) {
+                            LiveVisualMode.LISTENING -> if (state.speaking) "播报中" else "正在听"
+                            LiveVisualMode.WORKING -> if (state.phase == LivePhase.ACTING) "执行中" else "思考中"
+                            LiveVisualMode.PAUSED -> "已暂停"
+                            LiveVisualMode.ERROR -> "需要处理"
+                            LiveVisualMode.IDLE -> "待机"
+                        },
+                        color = phaseColor
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = when (state.visualMode) {
+                            LiveVisualMode.WORKING -> "星环扫描 · 正常 API"
+                            LiveVisualMode.LISTENING -> "声波倾听 · 正常 API"
+                            else -> "正常 API"
+                        },
+                        color = NovaColors.TextMuted,
+                        fontSize = 10.5.sp
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -969,100 +949,498 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Skydive 风格双态核心动效：
+ * - 倾听（LISTENING）：蓝色（播报时转紫）同心涟漪 + 对称 7 根声波柱，慢节奏呼吸；
+ * - 干活（WORKING，连接/思考/执行统一）：高速彗尾星环 + 雷达扫描楔形 + 轨道粒子 + 旋转菱形核心；
+ * - 待机/暂停/出错：各自静态变体，避免所有阶段共用同一种弧线加柱状图。
+ */
 @Composable
-private fun LiveOrb(active: Boolean, phase: LivePhase, modifier: Modifier = Modifier) {
-    val color = livePhaseColor(phase)
+private fun LiveOrb(
+    active: Boolean,
+    phase: LivePhase,
+    modifier: Modifier = Modifier,
+    speaking: Boolean = false
+) {
+    val mode = when {
+        !active -> LiveVisualMode.IDLE
+        phase == LivePhase.PAUSED -> LiveVisualMode.PAUSED
+        phase == LivePhase.ERROR -> LiveVisualMode.ERROR
+        phase == LivePhase.LISTENING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
+        else -> LiveVisualMode.WORKING
+    }
     val transition = rememberInfiniteTransition(label = "liveOrb")
-    val rotation by transition.animateFloat(
+    val slowAngle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(8200, easing = LinearEasing)),
-        label = "liveOrbRotation"
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
+        label = "orbSlow"
     )
-    val pulse by transition.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.06f,
+    val fastAngle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing)),
+        label = "orbFast"
+    )
+    val reverseAngle by transition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
+        label = "orbReverse"
+    )
+    val scanAngle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+        label = "orbScan"
+    )
+    val ripple by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
+        label = "orbRipple"
+    )
+    val breath by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1250, easing = FastOutSlowInEasing),
+            animation = tween(1450, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "liveOrbPulse"
+        label = "orbBreath"
     )
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension / 2f
-        val scale = if (active) pulse else 1f
-        val glowAlpha = if (active) 0.30f + 0.12f * (pulse - 0.90f) / 0.16f else 0.18f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(color.copy(alpha = glowAlpha), Color.Transparent),
+        val r = size.minDimension / 2f
+        when (mode) {
+            LiveVisualMode.LISTENING -> drawListeningOrb(
                 center = center,
-                radius = radius
-            ),
-            radius = radius,
-            center = center
-        )
-        val arcRadius = radius * 0.82f * scale
-        val stroke = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
-        val arcTopLeft = Offset(center.x - arcRadius, center.y - arcRadius)
-        val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
-        drawArc(
-            color = NovaColors.Cyan.copy(alpha = 0.9f),
-            startAngle = rotation,
-            sweepAngle = 108f,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = stroke
-        )
-        drawArc(
-            color = NovaColors.Violet.copy(alpha = 0.85f),
-            startAngle = rotation + 132f,
-            sweepAngle = 86f,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = stroke
-        )
-        drawArc(
-            color = NovaColors.Pink.copy(alpha = 0.80f),
-            startAngle = rotation + 242f,
-            sweepAngle = 72f,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = stroke
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF243E62), Color(0xFF0E1A33), Color(0xFF070B16)),
-                center = Offset(center.x - radius * 0.18f, center.y - radius * 0.22f),
-                radius = radius * 0.72f
-            ),
-            radius = radius * 0.60f,
-            center = center
-        )
-        drawCircle(
-            color = color.copy(alpha = 0.12f),
-            radius = radius * 0.58f,
-            center = center
-        )
-        val barCount = 5
-        val barWidth = radius * 0.085f
-        val gap = radius * 0.18f
-        for (i in 0 until barCount) {
-            val factor = abs(sin((rotation / 57.2958 * 1.8 + i * 0.95).toDouble())).toFloat()
-            val heightFactor = if (active) 0.16f + 0.30f * factor else 0.10f + 0.06f * factor
-            val barHeight = radius * heightFactor
-            val x = center.x + (i - (barCount - 1) / 2f) * gap - barWidth / 2f
-            drawRoundRect(
-                color = color.copy(alpha = 0.92f),
-                topLeft = Offset(x, center.y - barHeight / 2f),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                r = r,
+                ripple = ripple,
+                slowAngle = slowAngle,
+                breath = breath,
+                speaking = speaking
             )
+            LiveVisualMode.WORKING -> drawWorkingOrb(
+                center = center,
+                r = r,
+                fastAngle = fastAngle,
+                reverseAngle = reverseAngle,
+                scanAngle = scanAngle,
+                breath = breath
+            )
+            LiveVisualMode.IDLE -> drawIdleOrb(center, r, breath, slowAngle)
+            LiveVisualMode.PAUSED -> drawPausedOrb(center, r, breath)
+            LiveVisualMode.ERROR -> drawErrorOrb(center, r, breath)
         }
     }
+}
+
+private fun DrawScope.drawListeningOrb(
+    center: Offset,
+    r: Float,
+    ripple: Float,
+    slowAngle: Float,
+    breath: Float,
+    speaking: Boolean
+) {
+    val main = if (speaking) NovaColors.Violet else NovaColors.Cyan
+    val accent = if (speaking) NovaColors.Pink else Color(0xFF7FE9FF)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(main.copy(alpha = 0.30f), main.copy(alpha = 0.10f), Color.Transparent),
+            center = center,
+            radius = r
+        ),
+        radius = r,
+        center = center
+    )
+    // 三层声波涟漪：由内向外缓慢扩散，越往外越淡
+    for (i in 0 until 3) {
+        val fraction = (ripple + i / 3f) % 1f
+        val ringRadius = r * (0.48f + 0.42f * fraction)
+        val alpha = (1f - fraction) * (if (speaking) 0.58f else 0.42f)
+        drawCircle(
+            color = main.copy(alpha = alpha),
+            radius = ringRadius,
+            center = center,
+            style = Stroke(width = 2.dp.toPx() * (1f - fraction * 0.55f))
+        )
+    }
+    // 外圈细环 + 一颗慢速绕行的小光点
+    drawCircle(
+        color = main.copy(alpha = 0.26f),
+        radius = r * 0.94f,
+        center = center,
+        style = Stroke(width = 1.dp.toPx())
+    )
+    val orbitRad = (slowAngle * PI / 180.0).toFloat()
+    val orbitPoint = Offset(
+        center.x + cos(orbitRad) * r * 0.93f,
+        center.y + sin(orbitRad) * r * 0.93f
+    )
+    drawCircle(color = accent.copy(alpha = 0.85f), radius = r * 0.035f, center = orbitPoint)
+    drawCircle(color = main.copy(alpha = 0.22f), radius = r * 0.105f, center = orbitPoint)
+
+    // 中心深色玻璃球 + 流光弧
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF203B5A), Color(0xFF0C1730), Color(0xFF050914)),
+            center = Offset(center.x - r * 0.16f, center.y - r * 0.20f),
+            radius = r * 0.70f
+        ),
+        radius = r * 0.58f,
+        center = center
+    )
+    drawCircle(color = main.copy(alpha = 0.16f + 0.06f * breath), radius = r * 0.56f, center = center)
+    val arcRadius = r * 0.57f
+    drawArc(
+        color = accent.copy(alpha = 0.62f),
+        startAngle = slowAngle,
+        sweepAngle = 78f,
+        useCenter = false,
+        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
+        size = Size(arcRadius * 2f, arcRadius * 2f),
+        style = Stroke(width = 2.sp.toPx(), cap = StrokeCap.Round)
+    )
+
+    // 对称 7 根声波柱：中间高两边低，像 Skydive 的语音律动
+    val barCount = 7
+    val barWidth = r * 0.072f
+    val gap = r * 0.145f
+    val span = (barCount - 1) * gap
+    val amplitude = if (speaking) 1f else 0.66f
+    for (i in 0 until barCount) {
+        val wave = sin(ripple * 2.0 * PI + i * 0.86).toFloat()
+        val centerIndex = (barCount - 1) / 2f
+        val envelope = 1f - abs(i - centerIndex) / (centerIndex + 1.2f)
+        val normalized = 0.34f + 0.66f * abs(wave)
+        val barHeight = r * (0.10f + amplitude * 0.40f * normalized * envelope)
+        val x = center.x - span / 2f + i * gap - barWidth / 2f
+        drawRoundRect(
+            color = (if (i % 2 == 0) accent else main).copy(alpha = if (speaking) 0.96f else 0.88f),
+            topLeft = Offset(x, center.y - barHeight / 2f),
+            size = Size(barWidth, barHeight),
+            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+        )
+    }
+}
+
+private fun DrawScope.drawWorkingOrb(
+    center: Offset,
+    r: Float,
+    fastAngle: Float,
+    reverseAngle: Float,
+    scanAngle: Float,
+    breath: Float
+) {
+    val cyan = NovaColors.Cyan
+    val violet = NovaColors.Violet
+    val pink = NovaColors.Pink
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(cyan.copy(alpha = 0.26f), violet.copy(alpha = 0.10f), Color.Transparent),
+            center = center,
+            radius = r
+        ),
+        radius = r,
+        center = center
+    )
+    // 雷达底盘双环
+    drawCircle(
+        color = cyan.copy(alpha = 0.22f),
+        radius = r * 0.92f,
+        center = center,
+        style = Stroke(width = 1.dp.toPx())
+    )
+    drawCircle(
+        color = violet.copy(alpha = 0.18f),
+        radius = r * 0.67f,
+        center = center,
+        style = Stroke(width = 1.dp.toPx())
+    )
+    // 高速雷达扫描楔形（拖尾渐淡、前沿最亮）
+    val sweepRadius = r * 0.88f
+    rotate(degrees = scanAngle, pivot = center) {
+        val sweepBrush = Brush.sweepGradient(
+            0f to Color.Transparent,
+            0.27f to cyan.copy(alpha = 0.04f),
+            0.33f to cyan.copy(alpha = 0.40f),
+            1f to Color.Transparent,
+            center = center
+        )
+        drawArc(
+            brush = sweepBrush,
+            startAngle = 0f,
+            sweepAngle = 120f,
+            useCenter = true,
+            topLeft = Offset(center.x - sweepRadius, center.y - sweepRadius),
+            size = Size(sweepRadius * 2f, sweepRadius * 2f)
+        )
+        val edge = (120.0 * PI / 180.0).toFloat()
+        drawLine(
+            color = cyan.copy(alpha = 0.55f),
+            start = center,
+            end = Offset(center.x + cos(edge) * sweepRadius, center.y + sin(edge) * sweepRadius),
+            strokeWidth = 1.4.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+
+    // 高速彗尾星环（顺时针快转）
+    rotate(degrees = fastAngle, pivot = center) {
+        val outer = r * 0.86f
+        drawArc(
+            brush = Brush.sweepGradient(
+                0f to Color.Transparent,
+                0.26f to cyan.copy(alpha = 0.95f),
+                1f to cyan.copy(alpha = 0.95f),
+                center = center
+            ),
+            startAngle = 0f,
+            sweepAngle = 96f,
+            useCenter = false,
+            topLeft = Offset(center.x - outer, center.y - outer),
+            size = Size(outer * 2f, outer * 2f),
+            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = pink.copy(alpha = 0.82f),
+            startAngle = 188f,
+            sweepAngle = 52f,
+            useCenter = false,
+            topLeft = Offset(center.x - outer, center.y - outer),
+            size = Size(outer * 2f, outer * 2f),
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        )
+        val headRad = (96.0 * PI / 180.0).toFloat()
+        val head = Offset(center.x + cos(headRad) * outer, center.y + sin(headRad) * outer)
+        drawCircle(color = cyan.copy(alpha = 0.30f), radius = r * 0.085f, center = head)
+        drawCircle(color = Color.White.copy(alpha = 0.92f), radius = r * 0.030f, center = head)
+    }
+    // 反向慢转内星环
+    rotate(degrees = reverseAngle, pivot = center) {
+        val inner = r * 0.75f
+        drawArc(
+            color = violet.copy(alpha = 0.88f),
+            startAngle = 40f,
+            sweepAngle = 104f,
+            useCenter = false,
+            topLeft = Offset(center.x - inner, center.y - inner),
+            size = Size(inner * 2f, inner * 2f),
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = cyan.copy(alpha = 0.46f),
+            startAngle = 204f,
+            sweepAngle = 44f,
+            useCenter = false,
+            topLeft = Offset(center.x - inner, center.y - inner),
+            size = Size(inner * 2f, inner * 2f),
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        )
+        val tail = (144.0 * PI / 180.0).toFloat()
+        drawCircle(
+            color = violet.copy(alpha = 0.95f),
+            radius = r * 0.032f,
+            center = Offset(center.x + cos(tail) * inner, center.y + sin(tail) * inner)
+        )
+    }
+
+    // 三条倾斜轨道上的运行粒子
+    for (i in 0 until 3) {
+        val angle = (fastAngle * 1.25f + i * 120f) * PI / 180.0
+        val rx = r * (0.90f - i * 0.07f)
+        val ry = r * (0.35f - i * 0.035f)
+        val particleColor = when (i) {
+            0 -> cyan
+            1 -> violet
+            else -> pink
+        }
+        rotate(degrees = -20f + i * 24f, pivot = center) {
+            val point = Offset(
+                center.x + cos(angle).toFloat() * rx,
+                center.y + sin(angle).toFloat() * ry
+            )
+            drawCircle(color = particleColor.copy(alpha = 0.26f), radius = r * 0.085f, center = point)
+            drawCircle(color = particleColor, radius = r * 0.034f, center = point)
+        }
+    }
+
+    // 外圈刻度点
+    val tickRadius = r * 0.965f
+    for (i in 0 until 12) {
+        val angle = (i * 30f + fastAngle * 0.12f) * PI / 180.0
+        val length = if (i % 3 == 0) 0.065f else 0.035f
+        val start = Offset(
+            center.x + cos(angle).toFloat() * (tickRadius - r * length),
+            center.y + sin(angle).toFloat() * (tickRadius - r * length)
+        )
+        val end = Offset(center.x + cos(angle).toFloat() * tickRadius, center.y + sin(angle).toFloat() * tickRadius)
+        drawLine(
+            color = (if (i % 3 == 0) cyan else Color.White).copy(alpha = if (i % 3 == 0) 0.55f else 0.22f),
+            start = start,
+            end = end,
+            strokeWidth = (if (i % 3 == 0) 1.8f else 1f).dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+
+    // 中心高速旋转菱形核心（外层脉冲描边 + 内层玻璃菱形）
+    val pulseCore = r * 0.40f * (1.06f + 0.14f * breath)
+    drawPath(
+        path = diamondPath(center, pulseCore),
+        color = cyan.copy(alpha = 0.42f * (1f - breath) + 0.10f),
+        style = Stroke(width = 1.4.dp.toPx())
+    )
+    rotate(degrees = fastAngle * 0.5f, pivot = center) {
+        val core = r * 0.34f
+        drawPath(
+            path = diamondPath(center, core),
+            brush = Brush.linearGradient(
+                colors = listOf(cyan, violet, pink),
+                start = Offset(center.x - core, center.y - core),
+                end = Offset(center.x + core, center.y + core)
+            )
+        )
+        drawPath(
+            path = diamondPath(center, core * 0.52f),
+            color = Color(0xFF070D1C)
+        )
+        drawCircle(color = Color.White.copy(alpha = 0.92f), radius = r * 0.045f, center = center)
+    }
+}
+
+private fun DrawScope.drawIdleOrb(center: Offset, r: Float, breath: Float, slowAngle: Float) {
+    val violet = NovaColors.Violet
+    val cyan = NovaColors.Cyan
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(violet.copy(alpha = 0.18f), cyan.copy(alpha = 0.06f), Color.Transparent),
+            center = center,
+            radius = r
+        ),
+        radius = r,
+        center = center
+    )
+    drawCircle(
+        color = violet.copy(alpha = 0.22f + 0.06f * breath),
+        radius = r * 0.92f,
+        center = center,
+        style = Stroke(width = 1.4.dp.toPx())
+    )
+    val arcRadius = r * 0.80f
+    drawArc(
+        color = cyan.copy(alpha = 0.50f),
+        startAngle = 200f + breath * 26f,
+        sweepAngle = 112f,
+        useCenter = false,
+        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
+        size = Size(arcRadius * 2f, arcRadius * 2f),
+        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+    )
+    drawArc(
+        color = violet.copy(alpha = 0.42f),
+        startAngle = 30f + slowAngle * 0.15f,
+        sweepAngle = 64f,
+        useCenter = false,
+        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
+        size = Size(arcRadius * 2f, arcRadius * 2f),
+        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF223A5E), Color(0xFF0D1730), Color(0xFF050914)),
+            center = Offset(center.x - r * 0.15f, center.y - r * 0.18f),
+            radius = r * 0.68f
+        ),
+        radius = r * 0.54f,
+        center = center
+    )
+    // 静态三柱呼吸标记
+    val barWidth = r * 0.075f
+    val heights = floatArrayOf(0.16f, 0.28f + 0.04f * breath, 0.16f)
+    val gap = r * 0.17f
+    for (i in 0 until 3) {
+        val bh = r * heights[i]
+        val x = center.x + (i - 1) * gap - barWidth / 2f
+        drawRoundRect(
+            color = (if (i == 1) cyan else violet).copy(alpha = 0.86f),
+            topLeft = Offset(x, center.y - bh / 2f),
+            size = Size(barWidth, bh),
+            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+        )
+    }
+}
+
+private fun DrawScope.drawPausedOrb(center: Offset, r: Float, breath: Float) {
+    val muted = NovaColors.TextSecondary
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(muted.copy(alpha = 0.16f), Color.Transparent),
+            center = center,
+            radius = r
+        ),
+        radius = r,
+        center = center
+    )
+    drawCircle(color = muted.copy(alpha = 0.32f), radius = r * 0.92f, center = center, style = Stroke(1.4.dp.toPx()))
+    drawCircle(
+        color = muted.copy(alpha = 0.18f + 0.10f * breath),
+        radius = r * 0.72f,
+        center = center,
+        style = Stroke(1.6.dp.toPx())
+    )
+    drawCircle(color = Color(0xFF0A1222), radius = r * 0.52f, center = center)
+    val barWidth = r * 0.13f
+    val barHeight = r * 0.42f
+    for (sign in listOf(-1f, 1f)) {
+        val x = center.x + sign * r * 0.14f - barWidth / 2f
+        drawRoundRect(
+            color = muted.copy(alpha = 0.80f),
+            topLeft = Offset(x, center.y - barHeight / 2f),
+            size = Size(barWidth, barHeight),
+            cornerRadius = CornerRadius(barWidth / 3f, barWidth / 3f)
+        )
+    }
+}
+
+private fun DrawScope.drawErrorOrb(center: Offset, r: Float, breath: Float) {
+    val danger = NovaColors.Danger
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(danger.copy(alpha = 0.24f), danger.copy(alpha = 0.06f), Color.Transparent),
+            center = center,
+            radius = r
+        ),
+        radius = r,
+        center = center
+    )
+    drawCircle(color = danger.copy(alpha = 0.55f), radius = r * 0.92f, center = center, style = Stroke(2.dp.toPx()))
+    drawCircle(
+        color = danger.copy(alpha = 0.20f + 0.14f * breath),
+        radius = r * (0.78f + 0.03f * breath),
+        center = center,
+        style = Stroke(1.6.dp.toPx())
+    )
+    drawCircle(color = Color(0xFF1A0B12), radius = r * 0.50f, center = center)
+    val stroke = 4.2.dp.toPx()
+    drawLine(
+        color = danger,
+        start = Offset(center.x, center.y - r * 0.25f),
+        end = Offset(center.x, center.y + r * 0.06f),
+        strokeWidth = stroke,
+        cap = StrokeCap.Round
+    )
+    drawCircle(color = danger, radius = 2.8.dp.toPx(), center = Offset(center.x, center.y + r * 0.23f))
+}
+
+private fun diamondPath(center: Offset, radius: Float): Path = Path().apply {
+    moveTo(center.x, center.y - radius)
+    lineTo(center.x + radius, center.y)
+    lineTo(center.x, center.y + radius)
+    lineTo(center.x - radius, center.y)
+    close()
 }
 
 private fun livePhaseColor(phase: LivePhase): Color = when (phase) {
