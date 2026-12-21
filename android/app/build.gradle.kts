@@ -11,9 +11,13 @@ android {
         applicationId = "com.novapilot.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.8.2"
+        versionCode = 15
+        versionName = "1.8.3"
         resourceConfigurations += listOf("zh", "en")
+        ndk {
+            // 只保留手机主流 ABI，避免 Vosk/JNA 打进 x86 模拟器库把 APK 撑大
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     buildTypes {
@@ -56,6 +60,10 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        jniLibs {
+            // Vosk/JNA 原生库按传统方式存放，兼容 Android 8.0 及以上直接 mmap 加载
+            useLegacyPackaging = true
+        }
     }
 
     testOptions {
@@ -93,6 +101,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     // 实时互动 v1.8.1 起只走正常 OpenAI 兼容 HTTP API，不再依赖 WebSocket / OkHttp
+    // v1.8.3 起内置离线中文语音识别（Vosk 0.3.75 + vosk-model-small-cn-0.22，Apache-2.0）
+    implementation("com.alphacephei:vosk-android:0.3.75")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

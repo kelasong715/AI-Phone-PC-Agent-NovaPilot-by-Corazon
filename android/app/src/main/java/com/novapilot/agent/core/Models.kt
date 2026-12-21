@@ -186,6 +186,8 @@ data class AppSettings(
     val liveRealtimeModel: String = DEFAULT_REALTIME_MODEL,
     /** 持续监听麦克风：支持边说边做、随时打断；关闭后只用快速文字指令。 */
     val liveContinuousVoice: Boolean = true,
+    /** 实时语音识别引擎：v1.8.3 起默认内置离线中文（不依赖系统服务），可切回系统语音。 */
+    val liveVoiceEngine: LiveVoiceEngine = LiveVoiceEngine.OFFLINE,
     /** 实时模式用系统 TTS 播报关键结果（播报时会自动暂停收音，避免自说自话）。 */
     val liveSpeakReplies: Boolean = true,
     /** 实时模式是否允许 AI 在屏幕上圈点/框选/画箭头辅助说明。 */

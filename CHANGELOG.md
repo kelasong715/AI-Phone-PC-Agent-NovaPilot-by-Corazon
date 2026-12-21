@@ -2,6 +2,27 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.3] — 2026-12-21
+
+### 新增 / 内置离线中文语音（Vosk），解决国产 ROM 系统语音错误码 8/11
+
+- **问题定位**：v1.8.2 真机日志显示系统 `SpeechRecognizer` 依次报「启动超时」「错误码 11（`ERROR_SERVER_DISCONNECTED`）」「错误码 8（`ERROR_RECOGNIZER_BUSY`）」「多次重连仍未成功（错误码 11）」。荣耀等国产 ROM 没有可用的系统语音识别服务，继续重建系统识别器无法解决。
+- `core/LiveVoiceInput.kt`（新增）：统一语音识别接口（`start/restart/pause/resume/stop`），`VoskVoiceRecognizer` 与 `ContinuousVoiceRecognizer` 共同实现。
+- `core/VoskVoiceRecognizer.kt`（新增）：内置 Vosk 离线中文识别器。assets 内置 `vosk-model-small-cn-0.22.zip.001~.003` 三分卷（每卷 14,632,918 字节，合计 43,898,754 字节，运行时用 `SequenceInputStream` 按顺序拼接成完整 zip 流；解压约 68MB），首次使用时在单线程 `nova-vosk-prep` 解压到 `filesDir/vosk-model-small-cn-0.22` 并写入 `.nova-model-ready` 版本标记，之后复用内存 `Model` 秒开；16kHz 单声道 PCM16 `AudioRecord`（`VOICE_RECOGNITION` 失败回退 `MIC`），独立 `nova-vosk-audio` 线程每次读 1600 样本（100ms）调用 `acceptWaveForm`：未断句回传去重后的 partial（边说边做），Vosk 自动断句后回传 final；`pause/resume` 真正停止/重建 `AudioRecord` 释放麦克风；加载失败、启动失败、读取中断均带次数退避重试并回传明确文案；所有回调切回主线程并带 generation 校验。
+- `core/VoskTextNormalizer.kt`（新增）：整理 Vosk 中文按词空格（CJK 之间、CJK 与拉丁/数字之间去空格，中文标点两侧去空格，保留英文单词间空格），解析 `text` / `partial` JSON 容错。
+- `core/LiveModels.kt`：新增 `LiveVoiceEngine`（`OFFLINE`「内置离线中文（推荐）」/「离线中文」，`SYSTEM`「系统语音（兼容）」/「系统语音」）及说明文案。
+- `core/Models.kt` + `data/SettingsStore.kt`：`AppSettings.liveVoiceEngine` 默认 `OFFLINE`，`live_voice_engine` 持久化并容错读取旧值。
+- `app/LiveController.kt`：`voice` 改为 `LiveVoiceInput?` 并记录 `voiceEngineInUse`；`startVoice()` 按设置实例化 `VoskVoiceRecognizer` 或 `ContinuousVoiceRecognizer`，日志显示当前语音引擎；`start()` / `enableVoice()` 在离线模式只检查麦克风权限、不再检查 `SpeechRecognizer.isRecognitionAvailable`，仅 `SYSTEM` 模式检查系统服务；启动状态文案与语音日志区分离线/系统引擎；`stop()` 重置引擎记录。
+- `ui/SettingsScreen.kt`：实时设置卡新增「语音识别引擎」双卡片选择（选中青色描边高亮）与说明，更新实时运行说明与持续语音监听描述。
+- `android/app/build.gradle.kts`：`versionCode 15` / `versionName 1.8.3`；新增 `implementation("com.alphacephei:vosk-android:0.3.75")`；`ndk.abiFilters = arm64-v8a / armeabi-v7a`；`packaging.jniLibs.useLegacyPackaging = true`。
+- `android/app/src/main/assets/vosk-model-small-cn-0.22.zip.001~.003`（新增）：Vosk 中文小模型（Apache-2.0），因 GitHub Git Blobs API 拒绝 43.9MB 单文件（422 input too large）而拆成 3 个 14,632,918 字节分卷，`VoskVoiceRecognizer` 运行时用 `SequenceInputStream` 按顺序拼接后解压。
+
+### 测试与构建
+
+- 新增 `LocalVoiceV183Test` 4 项：默认离线引擎与可选值、`sanitized` 保留引擎、中文去空格/中英混排/标点/英文空格整理、partial/final JSON 解析容错；合计 **27 个测试类 / 275 项通过 / 0 失败 / 0 跳过**。
+- 执行 `testDebugUnitTest lintDebug assembleDebug assembleRelease` 全部成功（BUILD SUCCESSFUL）；Lint 0 错误 / 2 个说明性警告（既有 `ObsoleteSdkInt` + 因只保留手机 ABI 触发的 `ChromeOsAbiSupport`）；release APK `60,541,242` 字节 SHA-256 `7aefc977f3680f1f3083db109db32b13432accf3c29fcd99fe52b6bd6d0d5c04`，debug APK `81,655,757` 字节 SHA-256 `6dbbf9452226e2c62ce636a7f57b9841290e5b2864ae0c42a0042082989f93de`；已校验 versionCode/versionName、ABI 原生库（`libvosk.so` / `libjnidispatch.so`）与 assets 模型、v2 签名。
+- **未做真机与真实 API Key 验收**：Vosk 小模型中文准确率（长指令/专有名词有限）、荣耀真机首次解压耗时、后台切 App 时 `AudioRecord` 收音、TTS 播报 pause/resume 需真机实测。新增 `android/THIRD_PARTY_NOTICES.md` 记录 Vosk / JNA / Apache-2.0。
+
 ## [Android v1.8.2] — 2026-12-21
 
 ### 修复 / 实时语音“听不进去”与后台麦克风被掐断

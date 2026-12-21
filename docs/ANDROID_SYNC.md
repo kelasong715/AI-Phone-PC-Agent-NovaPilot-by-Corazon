@@ -7,9 +7,9 @@
 | 平台 | 仓库内版本 | 说明 |
 |---|---|---|
 | Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过；实时互动尚未同步 |
-| Android | **v1.8.2** | 已对齐 Windows v1.7.0 判别核心；Skydive 风格实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；v1.8.2 修复连续语音“听不进去”（麦克风前台服务类型、识别器重建与三段看门狗、TTS 恢复兜底、独立语音诊断），并把主界面与 HUD 状态灯重做为 8 瓣浅蓝渐变云朵核心（倾听呼吸微缩放、干活整朵旋转）；**26 个测试类 / 271 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
+| Android | **v1.8.3** | 已对齐 Windows v1.7.0 判别核心；Skydive 风格实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；v1.8.3 把连续语音默认引擎切到**内置离线中文（Vosk small-cn 0.22）**，不依赖系统语音服务（解决荣耀等国产 ROM 错误码 8/11），保留系统语音可选；v1.8.2 的 Skydive 云朵核心（倾听呼吸微缩放、干活整朵旋转）、麦克风前台服务类型、系统语音重建与看门狗保持不变；**27 个测试类 / 275 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
 
-> 说明：Android v1.8.2 的 `versionCode` 为 14，`versionName` 为 1.8.2。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
+> 说明：Android v1.8.3 的 `versionCode` 为 15，`versionName` 为 1.8.3。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
 
 ## v1.7.0 判别能力对齐清单
 
@@ -52,6 +52,20 @@
 - Android 的 `wait` 条件使用 `until_app`（匹配 appLabel 或 packageName），对应 Windows 的 `until_window`（窗口标题）；解析器同时兼容 `until_window` / `until_title` 别名。
 - Android release 侧载构建目前使用 debug 签名（见 `app/build.gradle.kts` 注释），上架商店前需替换正式签名；Windows 未签名，首次运行可能触发 SmartScreen 提示。
 - Android v1.7.0 未在真机/模拟器上做端到端验收；真机验收建议见 `android/README.md`。
+
+## Android v1.8.3 内置离线中文语音（Vosk，Android 先行，Windows 待同步）
+
+| 能力 | Android v1.8.3 | Windows v1.7.0 |
+|---|---|---|
+| 语音引擎可配置 | ✅ `LiveVoiceEngine.OFFLINE`（默认）/ `SYSTEM`，`AppSettings` + `SettingsStore` 持久化，设置页双卡片选择 | ⬜ |
+| 内置离线中文识别（Vosk 0.3.75 + `vosk-model-small-cn-0.22`） | ✅ `VoskVoiceRecognizer`：assets 首次解压约 68MB → 私有目录，内存复用 `Model`；16kHz 单声道 PCM 100ms 分块流式识别，partial 边说边做 + 自动断句 final；`pause/resume` 真正释放/重占 `AudioRecord`；失败自动重试；generation 校验 | ⬜ |
+| 不依赖系统语音服务 | ✅ 离线模式只需麦克风权限；`LiveController.start()` / `enableVoice()` 仅在 `SYSTEM` 模式检查 `SpeechRecognizer.isRecognitionAvailable`，不再因错误码 8/11 判“无语音服务” | ⬜ |
+| 文本整理 | ✅ `VoskTextNormalizer`：中文词间去空格、中英混排整理、标点收紧、partial/final JSON 容错 | ⬜ |
+| 系统语音保留 | ✅ `ContinuousVoiceRecognizer` 实现统一 `LiveVoiceInput`，设置切到 `SYSTEM` 时仍走原重建/看门狗/麦克风前台服务逻辑 | ⬜ |
+| 体积与 ABI | ✅ APK 约 60.5MB（含 42MB 模型、`arm64-v8a` / `armeabi-v7a` 的 `libvosk.so` 与 `libjnidispatch.so`，`useLegacyPackaging=true`） | ➖ |
+| 单测覆盖 | ✅ `LocalVoiceV183Test` 4 项 + v1.8.2 及历史测试，全套 27 类 / 275 项 | ⬜ |
+
+> 边界：Vosk 小模型是离线轻量模型，中文准确率有限（WER 约 23%，专有名词/长指令易错）；未在荣耀真机/真实 API Key 上做端到端验收，首次解压耗时、后台切 App 收音、TTS pause/resume 需真机实测。许可证见 `android/THIRD_PARTY_NOTICES.md`（Vosk / JNA / 模型均 Apache-2.0）。
 
 ## Android v1.8.2 实时互动（语音修复 + Skydive 云朵核心，Android 先行，Windows 待同步）
 

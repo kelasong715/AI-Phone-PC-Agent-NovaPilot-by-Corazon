@@ -27,7 +27,7 @@ class ContinuousVoiceRecognizer(
     private val onFinal: (String) -> Unit,
     private val onListeningChanged: (Boolean) -> Unit,
     private val onError: (String) -> Unit
-) {
+) : LiveVoiceInput {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var generation: Int = 0
@@ -53,7 +53,7 @@ class ContinuousVoiceRecognizer(
 
     private val watchdogTask = Runnable { onWatchdogFired() }
 
-    fun start() {
+    override fun start() {
         mainHandler.post {
             if (wanted) return@post
             beginWanted()
@@ -61,7 +61,7 @@ class ContinuousVoiceRecognizer(
     }
 
     /** 用户点「重连语音」或检测到异常时调用：销毁旧实例并立即重建。 */
-    fun restart() {
+    override fun restart() {
         mainHandler.post {
             if (!wanted) {
                 beginWanted()
@@ -78,7 +78,7 @@ class ContinuousVoiceRecognizer(
     }
 
     /** 暂停并释放识别器（用于 TTS 播报期间），避免把星控自己的声音识别成指令。 */
-    fun pause() {
+    override fun pause() {
         mainHandler.post {
             paused = true
             starting = false
@@ -88,7 +88,7 @@ class ContinuousVoiceRecognizer(
         }
     }
 
-    fun resume() {
+    override fun resume() {
         mainHandler.post {
             if (!wanted) return@post
             val wasPaused = paused
@@ -100,7 +100,7 @@ class ContinuousVoiceRecognizer(
         }
     }
 
-    fun stop() {
+    override fun stop() {
         mainHandler.post {
             wanted = false
             paused = false

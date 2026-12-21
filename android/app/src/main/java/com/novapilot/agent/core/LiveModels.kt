@@ -21,6 +21,20 @@ enum class LiveTransportMode(val label: String, val shortLabel: String, val summ
     )
 }
 
+/** 实时语音识别引擎：内置离线中文（Vosk，不依赖系统服务，默认）/ 系统语音（SpeechRecognizer）。 */
+enum class LiveVoiceEngine(val label: String, val shortLabel: String, val description: String) {
+    OFFLINE(
+        "内置离线中文（推荐）",
+        "离线中文",
+        "内置 Vosk 中文小模型，不依赖系统语音服务，荣耀/华为等没有 Google 语音服务的手机也能持续听中文；首次会解压约 68MB 模型。"
+    ),
+    SYSTEM(
+        "系统语音（兼容）",
+        "系统语音",
+        "调用手机系统 SpeechRecognizer；部分国产 ROM 没有可用语音服务或会报错误码 8/11，遇到时请切回内置离线中文。"
+    )
+}
+
 /** 动效状态：待机 / 倾听（含播报）/ 干活（连接、思考、执行统一为一套干活动效）/ 暂停 / 出错。 */
 enum class LiveVisualMode {
     IDLE,

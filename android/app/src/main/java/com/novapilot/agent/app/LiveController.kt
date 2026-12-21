@@ -25,6 +25,9 @@ import com.novapilot.agent.core.LivePhase
 import com.novapilot.agent.core.LiveSpeaker
 import com.novapilot.agent.core.LiveTransportMode
 import com.novapilot.agent.core.LiveUiState
+import com.novapilot.agent.core.LiveVoiceEngine
+import com.novapilot.agent.core.LiveVoiceInput
+import com.novapilot.agent.core.VoskVoiceRecognizer
 import com.novapilot.agent.core.LlmClient
 import com.novapilot.agent.core.PendingConfirmation
 import com.novapilot.agent.core.RunContext
@@ -59,7 +62,7 @@ private enum class LiveInputSource { TEXT, VOICE, VOICE_PROVISIONAL }
 /**
  * 实时互动会话控制器（Skydive 风格，正常 API 极速闭环）：
  * - 固定使用当前生效的 OpenAI 兼容接口与视觉模型（不需要也不保存 Realtime Key）；
- * - 连续语音：系统 SpeechRecognizer 连续 partial 结果，短停顿后先做，最终结果不同再打断重规划；
+ * - 连续语音：默认内置离线中文（Vosk 中文小模型，不依赖系统语音服务），也可在设置切回系统 SpeechRecognizer；短停顿后先做，最终结果不同再打断重规划；
  * - 快速文字：随时输入，立即取消旧任务并重新观察；
  * - 每次动作后由引擎按控件树变化自适应等待，并以精简提示词/步骤历史加速下一轮思考；
  * - 屏幕标注 + 悬浮状态：状态通过 StateFlow 推给悬浮 HUD 与 LiveScreen。
@@ -93,7 +96,8 @@ class LiveController(
     private var pauseDeferred: CompletableDeferred<Unit>? = null
     private var pendingConfirmation: CompletableDeferred<Boolean>? = null
 
-    private var voice: ContinuousVoiceRecognizer? = null
+    private var voice: LiveVoiceInput? = null
+    private var voiceEngineInUse: LiveVoiceEngine? = null
     private var partialDebounceJob: Job? = null
     private var provisionalText: String = ""
     private var lastProvisionalSubmitted: String = ""
@@ -121,7 +125,8 @@ class LiveController(
         validateSettings(settings)?.let { return it }
 
         val canRecord = hasRecordPermission()
-        val voiceAvailable = SpeechRecognizer.isRecognitionAvailable(appContext)
+        val engine = settings.liveVoiceEngine
+        val voiceAvailable = engine == LiveVoiceEngine.OFFLINE || SpeechRecognizer.isRecognitionAvailable(appContext)
         val canUseVoice = canRecord && voiceAvailable
         initTts()
         pauseDeferred = null
@@ -144,13 +149,16 @@ class LiveController(
             micMuted = !canUseVoice || !settings.liveContinuousVoice,
             micError = when {
                 !settings.liveContinuousVoice -> ""
-                !voiceAvailable -> "当前设备没有可用的系统语音识别服务，请改用文字指令，或在系统设置中启用语音服务。"
+                !canRecord -> ""
+                !voiceAvailable -> "当前设备没有可用的系统语音识别服务，请在设置切回「内置离线中文」或直接用文字指令。"
                 else -> ""
             },
             statusText = when {
                 !settings.liveContinuousVoice -> "实时互动已开启（语音监听已关闭），请输入快速文字指令。"
-                !voiceAvailable -> "实时互动已开启（此设备没有系统语音识别服务），请输入快速文字指令。"
-                else -> "实时互动已开启，说一句话或输入指令；任何时候都可以直接打断。"
+                !canRecord -> "实时互动已开启，但尚未授权麦克风；授权后即可语音操控，也可以先用文字指令。"
+                !voiceAvailable -> "实时互动已开启（系统语音不可用，可切回内置离线中文），也可以直接用文字指令。"
+                engine == LiveVoiceEngine.OFFLINE -> "实时互动已开启，使用内置离线中文语音；说一句话或输入指令，任何时候都可以直接打断。"
+                else -> "实时互动已开启，使用系统语音；说一句话或输入指令，任何时候都可以直接打断。"
             },
             startedAt = now,
             lastUpdateAt = now
@@ -163,7 +171,7 @@ class LiveController(
         if (settings.liveContinuousVoice) {
             when {
                 !canRecord -> addLog(LiveSpeaker.SYSTEM, "尚未授权麦克风权限", "可点击实时页的「开启语音」授权；现在也可以直接用文字指令。")
-                !voiceAvailable -> addLog(LiveSpeaker.SYSTEM, "系统未提供语音识别服务", "仍可使用底部文字指令进行实时操控。")
+                !voiceAvailable -> addLog(LiveSpeaker.SYSTEM, "系统未提供语音识别服务", "已保留文字指令；可在「设置 → 实时互动」切回「内置离线中文」。")
                 else -> startVoice()
             }
         }
@@ -187,35 +195,52 @@ class LiveController(
     }
 
     private fun startVoice() {
-        val recognizer = ContinuousVoiceRecognizer(
-            context = appContext,
-            onPartial = { text -> handleVoicePartial(text) },
-            onFinal = { text -> handleVoiceFinal(text) },
-            onListeningChanged = { listening ->
-                if (sessionActive) {
-                    _state.update { state ->
-                        state.copy(
-                            micListening = listening,
-                            micError = if (listening) "" else state.micError,
-                            lastUpdateAt = System.currentTimeMillis()
-                        )
-                    }
-                }
-            },
-            onError = { message ->
-                if (sessionActive) {
-                    _state.update { state ->
-                        state.copy(
-                            micError = message,
-                            micListening = if (message.isBlank()) state.micListening else false,
-                            lastUpdateAt = System.currentTimeMillis()
-                        )
-                    }
-                    if (message.isNotBlank()) addLog(LiveSpeaker.SYSTEM, message)
+        val engine = settingsStore.settings.value.sanitized().liveVoiceEngine
+        voice?.stop()
+        val onPartial: (String) -> Unit = { text -> handleVoicePartial(text) }
+        val onFinal: (String) -> Unit = { text -> handleVoiceFinal(text) }
+        val onListening: (Boolean) -> Unit = { listening ->
+            if (sessionActive) {
+                _state.update { state ->
+                    state.copy(
+                        micListening = listening,
+                        micError = if (listening) "" else state.micError,
+                        lastUpdateAt = System.currentTimeMillis()
+                    )
                 }
             }
-        )
+        }
+        val onError: (String) -> Unit = { message ->
+            if (sessionActive) {
+                _state.update { state ->
+                    state.copy(
+                        micError = message,
+                        micListening = if (message.isBlank()) state.micListening else false,
+                        lastUpdateAt = System.currentTimeMillis()
+                    )
+                }
+                if (message.isNotBlank()) addLog(LiveSpeaker.SYSTEM, message)
+            }
+        }
+        val recognizer: LiveVoiceInput = if (engine == LiveVoiceEngine.OFFLINE) {
+            VoskVoiceRecognizer(
+                context = appContext,
+                onPartial = onPartial,
+                onFinal = onFinal,
+                onListeningChanged = onListening,
+                onError = onError
+            )
+        } else {
+            ContinuousVoiceRecognizer(
+                context = appContext,
+                onPartial = onPartial,
+                onFinal = onFinal,
+                onListeningChanged = onListening,
+                onError = onError
+            )
+        }
         voice = recognizer
+        voiceEngineInUse = engine
         _state.update {
             it.copy(
                 micEnabled = true,
@@ -225,24 +250,30 @@ class LiveController(
                 lastUpdateAt = System.currentTimeMillis()
             )
         }
+        if (engine == LiveVoiceEngine.OFFLINE) {
+            addLog(LiveSpeaker.SYSTEM, "语音引擎：内置离线中文（Vosk）", "不依赖系统语音服务；首次加载会解压中文模型，之后秒开。")
+        } else {
+            addLog(LiveSpeaker.SYSTEM, "语音引擎：系统语音（SpeechRecognizer）", "如果连续出现错误码 8/11，请到设置切回「内置离线中文」。")
+        }
         recognizer.start()
     }
 
     fun enableVoice(): String? {
         if (!sessionActive) return "请先开启实时互动。"
         if (!hasRecordPermission()) return "未授予麦克风权限，请先允许录音权限。"
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            val message = "当前设备没有可用的系统语音识别服务，请直接用文字指令。"
+        val settings = settingsStore.settings.value.sanitized()
+        if (!settings.liveContinuousVoice) return "设置中已关闭「持续语音监听」，请先在设置里开启。"
+        val engine = settings.liveVoiceEngine
+        if (engine == LiveVoiceEngine.SYSTEM && !SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            val message = "当前设备没有可用的系统语音识别服务，请到设置切回「内置离线中文」，或直接用文字指令。"
             _state.update { it.copy(micError = message, micListening = false, lastUpdateAt = System.currentTimeMillis()) }
             return message
         }
-        val settings = settingsStore.settings.value
-        if (!settings.liveContinuousVoice) return "设置中已关闭「持续语音监听」，请先在设置里开启。"
         val current = _state.value
-        if (voice == null) {
+        if (voice == null || voiceEngineInUse != engine) {
             startVoice()
         } else {
-            // 只有正在正常收音时才继续 resume；重连/卡住状态下直接销毁重建，避免国产 ROM 上旧实例卡死。
+            // 只有正在正常收音时才继续 resume；重连/卡住状态下直接销毁重建，避免旧实例卡死。
             val needsRebuild = !current.micListening && !current.speaking
             _state.update {
                 it.copy(
@@ -343,6 +374,7 @@ class LiveController(
         pendingConfirmation = null
         voice?.stop()
         voice = null
+        voiceEngineInUse = null
         ttsWatchdogJob?.cancel()
         ttsWatchdogJob = null
         currentUtteranceId = null

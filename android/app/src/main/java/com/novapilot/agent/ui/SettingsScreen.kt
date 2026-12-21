@@ -81,6 +81,7 @@ import com.novapilot.agent.app.AppController
 import com.novapilot.agent.core.ApiProfile
 import com.novapilot.agent.core.AppSettings
 import com.novapilot.agent.core.ConfirmMode
+import com.novapilot.agent.core.LiveVoiceEngine
 import com.novapilot.agent.core.ConnectionTestResult
 import com.novapilot.agent.core.ModelListResult
 import com.novapilot.agent.core.ProviderPreset
@@ -1902,7 +1903,7 @@ private fun LiveSettingsCard(
 
         Spacer(Modifier.height(11.dp))
         Text(
-            text = "运行与思考逻辑：每轮携带最近 8 条短动作与压缩后的工具反馈；动作后先短等，再每 55ms 观察控件树，界面一变立刻进入下一轮；瞬时网络错误用 350→700→1400ms 短退避。动效参考 Skydive：浅蓝渐变云朵核心，倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行统一为整朵云持续旋转。语音：固定中文识别，启动/收音/出结果三段看门狗，卡住会自动重建系统识别器；实时开麦时前台服务会升级为麦克风类型，切到别的 App 也能继续收音。",
+            text = "运行与思考逻辑：每轮携带最近 8 条短动作与压缩后的工具反馈；动作后先短等，再每 55ms 观察控件树，界面一变立刻进入下一轮；瞬时网络错误用 350→700→1400ms 短退避。动效参考 Skydive：浅蓝渐变云朵核心，倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行统一为整朵云持续旋转。语音：v1.8.3 起默认使用内置离线中文（Vosk 中文小模型，不依赖系统语音服务，荣耀/华为等没有 Google 语音服务的手机也能用）；也可切到系统语音（SpeechRecognizer，带三段看门狗与自动重建）。实时开麦时前台服务会升级为麦克风类型，切到别的 App 也能继续收音。",
             color = NovaColors.TextMuted,
             fontSize = 11.sp,
             lineHeight = 15.5.sp
@@ -1914,11 +1915,63 @@ private fun LiveSettingsCard(
                 ToggleSettingRow(
             icon = Icons.Rounded.GraphicEq,
             title = "持续语音监听（边说边做）",
-            description = "使用系统语音识别持续收音（固定中文，自动重建卡住的识别器）：一句话还没说完时先识别到的稳定内容会立即执行，后续说完若意思变化会自动打断并重规划。实时开麦时会把前台服务切换为麦克风类型，切到其他 App 也能继续收音。首次开启会申请麦克风权限。",
+            description = "持续收音并自动断句：一句话还没说完时先识别到的稳定内容会立即执行，后续说完若意思变化会自动打断并重规划。默认使用内置离线中文识别，不依赖系统语音服务（首次加载会解压约 68MB 模型，之后秒开）；实时开麦时会把前台服务切换为麦克风类型，切到其他 App 也能继续收音。首次开启会申请麦克风权限。",
             checked = draft.liveContinuousVoice,
             accent = NovaColors.Cyan,
             onCheckedChange = { enabled -> onUpdate { it.copy(liveContinuousVoice = enabled) } }
         )
+        if (draft.liveContinuousVoice) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "语音识别引擎",
+                color = NovaColors.TextPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiveVoiceEngine.values().forEach { engine ->
+                    val selected = draft.liveVoiceEngine == engine
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) Color(0x265FE8FF) else Color(0x0AFFFFFF))
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) NovaColors.Cyan else Color(0x22FFFFFF),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onUpdate { it.copy(liveVoiceEngine = engine) } }
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = engine.label,
+                            color = if (selected) NovaColors.Cyan else NovaColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = engine.description,
+                            color = NovaColors.TextSecondary,
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.5.sp
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "当前选择：" + draft.liveVoiceEngine.label + "。切换后保存并重新进入实时互动即可生效。",
+                color = NovaColors.TextMuted,
+                fontSize = 10.5.sp,
+                lineHeight = 15.sp
+            )
+        }
         Spacer(Modifier.height(9.dp))
         ToggleSettingRow(
             icon = Icons.Rounded.Bolt,

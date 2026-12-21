@@ -18,7 +18,7 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 
 > 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
 >
-> 当前仓库状态：**Windows v1.7.0 与 Android v1.7.0** 均已完成决策逻辑重写并互相对齐；**Android v1.8.2** 在 Skydive 风格「实时互动」基础上修复了连续语音“听不进去”的问题（麦克风前台服务类型 + 语音识别器重建/三段看门狗 + TTS 恢复兜底 + 明确语音诊断），并把主界面与 HUD 状态灯重做成参考图的 8 瓣浅蓝渐变云朵核心：**倾听时呼吸式微放大/微缩小，干活时整朵云持续旋转**。实时互动只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 26 个测试类 / 271 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
+> 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写并与 Android 对齐；**Android v1.8.3** 在 Skydive 风格「实时互动」基础上把语音识别默认切到**内置离线中文（Vosk 中文小模型）**，不再依赖系统语音服务，解决荣耀/华为等国产 ROM 上 `SpeechRecognizer` 报错误码 8/11、语音“听不进去”的问题，同时保留系统语音作为可选兼容引擎。主界面与 HUD 状态灯为 8 瓣浅蓝渐变云朵核心：**倾听时呼吸式微放大/微缩小，干活时整朵云持续旋转**。实时互动只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 27 个测试类 / 275 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
 
@@ -32,16 +32,18 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 - **个人资源库**：保存常用提示词、资料、参考图与工作流模板，在对话中用 `@` 或名字引用。
 - **模型与 API 灵活管理**：官方 DeepSeek 预填 DeepSeek 官方接口与模型；支持最多 6 套配置自定义备注、一键切换、扫描 `/models` 选择模型；支持用量与费用估算。
 - **安全确认**：删除文件、支付、发送消息等敏感动作按策略确认；每个任务可随时停止或暂停补充指令。
-- **实时互动（Android v1.8.2，Skydive 云朵核心）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key）。主界面与 HUD 状态灯为 8 瓣浅蓝渐变云朵 + 深蓝播放核心：**倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行时整朵云持续旋转**；语音固定中文识别，含麦克风前台服务类型、识别器自动重建、启动/收音/出结果三段看门狗、TTS 超时恢复与明确错误诊断；思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
+- **实时互动（Android v1.8.3，Skydive 云朵核心 + 内置离线中文语音）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key）。主界面与 HUD 状态灯为 8 瓣浅蓝渐变云朵 + 深蓝播放核心：**倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行时整朵云持续旋转**。v1.8.3 起语音**默认使用内置离线中文（Vosk small-cn 0.22）**，16kHz 持续流式识别并自动断句，不依赖系统语音服务（荣耀/华为等没有 Google 语音服务的手机也能用，首次加载解压约 68MB 模型）；设置页可切回系统语音（带识别器自动重建、三段看门狗与麦克风前台服务类型）。思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
 
 ## 双端版本一览
 
 | 平台 | 最新版本 | 技术栈 | 状态 |
 |---|---|---|---|
 | Windows 10/11 x64 | **v1.7.0** | .NET 8 / WPF | 63 项测试通过，Release 冒烟通过；[说明](windows/README.md) · [核查报告](windows/质量核查报告.md) |
-| Android 8.0+（API 26+） | **v1.8.2** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection | 26 个测试类 / 271 项 JVM 单元测试通过；Lint 0 错误（1 个既有警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
+| Android 8.0+（API 26+） | **v1.8.3** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection / Vosk 离线语音 | 27 个测试类 / 275 项 JVM 单元测试通过；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
 
-Android v1.8.2 聚焦「实时互动」的语音可用性与视觉重做：前台服务新增 `FOREGROUND_SERVICE_MICROPHONE` 权限与 `specialUse|microphone` 类型（仅实时开麦时升级，切到其他 App 仍可收音）；重写 `ContinuousVoiceRecognizer`（固定 `zh-CN`、CLIENT/BUSY/AUDIO/网络错误销毁重建、启动 4.5 秒/收音 9~12 秒/出结果 4.5 秒看门狗、pause 时释放识别器、generation 防止迟到回调污染）；`LiveController` 增加真实 `micListening` 与独立 `micError`、单键「重连语音」、TTS utterance 校验与 8~20 秒播报超时兜底；`LiveOrb` 与 HUD `LivePulseDotView` 改为参考图的 Skydive 风格 8 瓣云朵与深蓝播放核心，倾听呼吸微缩放、干活整朵旋转，并重排运行态状态卡为居中大云朵布局。v1.8.1 引入的正常 API 单路线、精简提示词、55ms 控件树轮询与短退避保持不变。Windows 端暂未同步实时互动，后续版本对齐。
+Android v1.8.3 聚焦「实时语音在国产 ROM 上彻底可用」：新增 `LiveVoiceEngine`（`OFFLINE` 默认 / `SYSTEM` 可选），默认内置 Vosk 离线中文识别器 `VoskVoiceRecognizer`（assets 内置 `vosk-model-small-cn-0.22.zip.001~.003` 三分卷（运行时拼接后解压），首次解压到私有目录后复用内存模型；16kHz 单声道 PCM 100ms 分块送入 Vosk，自动断句回传 partial/final；`pause/resume` 真正释放/重占麦克风；失败自动重试并带 generation 校验），配套 `VoskTextNormalizer` 整理中文词间空格与标点；`LiveController` 按设置选择引擎，离线模式不再检查 `SpeechRecognizer.isRecognitionAvailable`，设置页新增「语音识别引擎」双卡片并可随时切回系统语音。v1.8.2 的 Skydive 云朵动效、前台服务麦克风类型、系统语音重建与看门狗、正常 API 单路线保持。**注意**：APK 因内置 42MB 模型与 arm64-v8a / armeabi-v7a 双 ABI 原生库增至约 60.5MB；Vosk 小模型为离线轻量模型，中文准确率有限（尤其专有名词），但完全不再受系统语音服务错误码 8/11 影响。Windows 端暂未同步实时互动，后续版本对齐。
+
+Android v1.8.2 聚焦「实时互动」的语音可用性与视觉重做：前台服务新增 `FOREGROUND_SERVICE_MICROPHONE` 权限与 `specialUse|microphone` 类型（仅实时开麦时升级，切到其他 App 仍可收音）；重写 `ContinuousVoiceRecognizer`（固定 `zh-CN`、CLIENT/BUSY/AUDIO/网络错误销毁重建、启动 4.5 秒/收音 9~12 秒/出结果 4.5 秒看门狗、pause 时释放识别器、generation 防止迟到回调污染）；`LiveController` 增加真实 `micListening` 与独立 `micError`、单键「重连语音」、TTS utterance 校验与 8~20 秒播报超时兜底；`LiveOrb` 与 HUD `LivePulseDotView` 改为参考图的 Skydive 风格 8 瓣云朵与深蓝播放核心，倾听呼吸微缩放、干活整朵旋转，并重排运行态状态卡为居中大云朵布局。v1.8.1 引入的正常 API 单路线、精简提示词、55ms 控件树轮询与短退避保持不变。
 
 Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的控件观察、`[禁用]` 标记、点击自动校准（≤18 像素）、最近控件反馈、控件树 + 截图 SHA-256 联合指纹、重复动作第 2 次提醒 / 第 3 次阻止、A-B-A-B 循环提醒、按动作自适应停顿、`wait` 条件等待（`until_text` / `until_app`）和六步决策提示词。平台差异保留：Windows 用 `hold_and_click` 模拟键鼠同时操作，Android 用多指 `combo` 模拟「边跑边放技能」。
 
@@ -51,7 +53,7 @@ Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的�
 
 1. 在仓库的 [Releases](https://github.com/kelasong715/AI-Phone-PC-Agent-NovaPilot-by-Corazon/releases) 页面下载 Windows 压缩包 `NovaPilot-Windows-1.7.0-win-x64.zip`；校验值见 `SHA256SUMS.txt`。
 2. Windows 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64，框架依赖发布，未内置运行时）。
-3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.2 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。
+3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.3 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。v1.8.3 默认使用内置离线中文语音，首次开麦会解压约 68MB 模型（约 3～8 秒），无需系统语音服务；也可在设置里切回「系统语音（兼容）」。
 4. 进入「设置」，API 默认使用 **DeepSeek 官方接口** `https://api.deepseek.com/v1`；填入你自己的 API Key，点击「测试连接」或「扫描模型」选择模型，保存即可。
 
 ### 从源码构建
@@ -90,7 +92,7 @@ cd android
 │  ├─ build.ps1
 │  ├─ README.md
 │  └─ 质量核查报告.md
-├─ android/                      # Android v1.8.2 完整源码与 Gradle 工程
+├─ android/                      # Android v1.8.3 完整源码与 Gradle 工程
 │  ├─ app/src/main/              # Kotlin / Compose / 无障碍服务 / AIDL
 │  ├─ app/src/test/              # JVM 单元测试
 │  ├─ gradle/wrapper/            # Gradle Wrapper 8.7
@@ -105,6 +107,15 @@ cd android
 ```
 
 ## 版本亮点
+
+### Android v1.8.3 · 内置离线中文语音（Vosk）+ 语音引擎可选
+
+- **为什么改**：v1.8.2 日志显示荣耀手机上系统 `SpeechRecognizer` 报 `错误码 11（ERROR_SERVER_DISCONNECTED）` 与 `错误码 8（ERROR_RECOGNIZER_BUSY）`，并“启动超时 / 多次重连仍未成功”——该 ROM 没有可用的系统语音识别服务，继续重建系统识别器无法解决。
+- **内置离线中文识别**：新增 `VoskVoiceRecognizer`（实现统一 `LiveVoiceInput` 接口），通过 `com.alphacephei:vosk-android:0.3.75` 与 assets 内置的 `vosk-model-small-cn-0.22.zip.001~.003` 三分卷（合计 43,898,754 字节，运行时按顺序拼接成完整 zip 流；解压约 68MB，Apache-2.0）做 16kHz 单声道流式识别：首次使用解压到 `filesDir/vosk-model-small-cn-0.22` 并打版本标记，之后复用内存 `Model` 秒开；100ms 分块 `acceptWaveForm`，未断句持续回传 partial（边说边做），Vosk 自动断句后回传 final；`pause/resume` 真正停止/重建 `AudioRecord` 释放麦克风；启动失败、读取失败、模型损坏均自动重试并回传明确文案；所有回调带 generation 校验。
+- **文本整理**：新增 `VoskTextNormalizer`，把 Vosk 中文按词空格合并成自然中文指令（如「打 开 微 信」→「打开微信」），中英混排去多余空格、保留英文单词间空格，解析 `text` / `partial` JSON 容错。
+- **设置与持久化**：新增 `LiveVoiceEngine`（`OFFLINE`「内置离线中文（推荐）」默认、`SYSTEM`「系统语音（兼容）」），`AppSettings.liveVoiceEngine` + `SettingsStore` 持久化；设置页「实时互动」新增双卡片引擎选择与说明。`LiveController` 按引擎创建识别器；离线模式只检查麦克风权限、不检查 `SpeechRecognizer.isRecognitionAvailable`；切回系统语音时仍走原有 `ContinuousVoiceRecognizer`。
+- **体积与兼容性**：`android/app/build.gradle.kts` 升级 `versionCode 15` / `versionName 1.8.3`，引入 Vosk 依赖，`ndk.abiFilters = arm64-v8a / armeabi-v7a`，`jniLibs.useLegacyPackaging = true`；release APK 约 60.5MB（含 42MB 模型与双 ABI `libvosk.so` / `libjnidispatch.so`），最低仍为 Android 8.0（API 26）。
+- **测试与构建**：新增 `LocalVoiceV183Test` 4 项（默认引擎与可选值、`sanitized` 保留引擎、中文去空格/中英混排/标点整理、partial/final JSON 解析容错），合计 **27 个测试类 / 275 项全部通过**；Lint 0 错误（`ObsoleteSdkInt` 既有警告 + `ChromeOsAbiSupport` 说明性警告，因主动只保留手机 ABI）；debug/release APK 构建、v2 签名与版本清单校验通过。**未做真机与真实 API Key 验收**：离线模型识别准确率、首次解压耗时、后台切 App 收音仍需荣耀真机实测；Vosk 小模型对长指令/专有名词准确率有限（WER 约 23%）。
 
 ### Android v1.8.2 · 实时语音收音修复 + Skydive 云朵核心
 
@@ -163,6 +174,7 @@ cd android
 - [x] 发布 Android v1.8.0：实时互动模式 APK 与源码包
 - [x] 发布 Android v1.8.1：正常 API 单路线 + Skydive 双态动效 + 思考闭环优化 APK 与源码包
 - [x] 发布 Android v1.8.2：实时语音收音修复 + Skydive 云朵核心 APK 与源码包
+- [x] 发布 Android v1.8.3：内置离线中文语音（Vosk）+ 语音引擎可选 APK 与源码包
 
 ## 作者与许可证
 

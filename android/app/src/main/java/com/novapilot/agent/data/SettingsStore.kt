@@ -6,6 +6,7 @@ import com.novapilot.agent.core.ApiProfile
 import com.novapilot.agent.core.AppSettings
 import com.novapilot.agent.core.AssistantMode
 import com.novapilot.agent.core.ConfirmMode
+import com.novapilot.agent.core.LiveVoiceEngine
 import com.novapilot.agent.core.ProviderPresets
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +65,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_LIVE_REALTIME_URL, clean.liveRealtimeBaseUrl)
             .putString(KEY_LIVE_REALTIME_MODEL, clean.liveRealtimeModel)
             .putBoolean(KEY_LIVE_CONTINUOUS_VOICE, clean.liveContinuousVoice)
+            .putString(KEY_LIVE_VOICE_ENGINE, clean.liveVoiceEngine.name)
             .putBoolean(KEY_LIVE_SPEAK_REPLIES, clean.liveSpeakReplies)
             .putBoolean(KEY_LIVE_PROACTIVE_ANNOTATE, clean.liveProactiveAnnotate)
             // 清理 v3 遗留的固定第二套字段
@@ -261,6 +263,9 @@ class SettingsStore(context: Context) {
             liveRealtimeApiKey = runCatching { vault.loadRealtime() }.getOrDefault(""),
             liveRealtimeModel = prefs.getString(KEY_LIVE_REALTIME_MODEL, base.liveRealtimeModel) ?: base.liveRealtimeModel,
             liveContinuousVoice = prefs.getBoolean(KEY_LIVE_CONTINUOUS_VOICE, base.liveContinuousVoice),
+            liveVoiceEngine = prefs.getString(KEY_LIVE_VOICE_ENGINE, base.liveVoiceEngine.name)
+                ?.let { name -> runCatching { LiveVoiceEngine.valueOf(name) }.getOrNull() }
+                ?: base.liveVoiceEngine,
             liveSpeakReplies = prefs.getBoolean(KEY_LIVE_SPEAK_REPLIES, base.liveSpeakReplies),
             liveProactiveAnnotate = prefs.getBoolean(KEY_LIVE_PROACTIVE_ANNOTATE, base.liveProactiveAnnotate)
         )
@@ -293,6 +298,7 @@ class SettingsStore(context: Context) {
         private const val KEY_LIVE_REALTIME_URL = "live_realtime_url"
         private const val KEY_LIVE_REALTIME_MODEL = "live_realtime_model"
         private const val KEY_LIVE_CONTINUOUS_VOICE = "live_continuous_voice"
+    private const val KEY_LIVE_VOICE_ENGINE = "live_voice_engine"
         private const val KEY_LIVE_SPEAK_REPLIES = "live_speak_replies"
         private const val KEY_LIVE_PROACTIVE_ANNOTATE = "live_proactive_annotate"
         private const val KEY_ACTIVE_SLOT = "active_slot"
