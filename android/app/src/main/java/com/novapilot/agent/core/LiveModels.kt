@@ -229,6 +229,7 @@ enum class LivePhase(val label: String) {
     IDLE("待机"),
     CONNECTING("连接中"),
     LISTENING("正在听"),
+    PREPARING("准备中"),
     THINKING("思考中"),
     ACTING("执行中"),
     PAUSED("已暂停"),
@@ -352,14 +353,19 @@ data class LiveUiState(
     val isActive: Boolean get() = active
     val isListening: Boolean get() = active && phase == LivePhase.LISTENING
     val canInterrupt: Boolean
-        get() = active && (phase == LivePhase.THINKING || phase == LivePhase.ACTING || phase == LivePhase.CONNECTING)
-    /** 界面动效只区分两种主状态：倾听（星轨静止、整颗星轨球呼吸微缩放）与干活（三条星轨相对旋转）；暂停、出错、待机各自静态变体。 */
+        get() = active && (phase == LivePhase.PREPARING || phase == LivePhase.THINKING || phase == LivePhase.ACTING || phase == LivePhase.CONNECTING)
+    /**
+     * 界面动效分工：
+     * - 倾听（正在接收语音/稍后准备屏幕）与 PREPARING（已收到消息、看屏幕、还没开始请求大模型）：整颗球呼吸放大缩小 + 星轨慢转；
+     * - WORKING（大模型真正开始思考、执行动作）：三条星轨 2s/3s/4s 快速相对旋转；
+     * - 暂停、出错、待机各自静态/慢呼吸变体。
+     */
     val visualMode: LiveVisualMode
         get() = when {
             !active -> LiveVisualMode.IDLE
             paused || phase == LivePhase.PAUSED -> LiveVisualMode.PAUSED
             phase == LivePhase.ERROR -> LiveVisualMode.ERROR
-            phase == LivePhase.LISTENING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
+            phase == LivePhase.LISTENING || phase == LivePhase.PREPARING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
             else -> LiveVisualMode.WORKING
         }
     val overlayTitle: String
@@ -367,7 +373,8 @@ data class LiveUiState(
             LivePhase.IDLE -> "实时互动待机"
             LivePhase.CONNECTING -> "正在连接模型…"
             LivePhase.LISTENING -> if (speaking) "正在播报…" else if (micMuted || !micEnabled) "等待文字指令" else "正在听你说…"
-            LivePhase.THINKING -> "正在看屏幕并思考…"
+            LivePhase.PREPARING -> "已收到，正在读取屏幕（还没开始思考）…"
+            LivePhase.THINKING -> "大模型思考中…"
             LivePhase.ACTING -> currentAction.ifBlank { "正在执行动作…" }
             LivePhase.PAUSED -> "已暂停，点击继续或直接说话"
             LivePhase.ERROR -> "需要处理：${error.ifBlank { "运行出错" }}"

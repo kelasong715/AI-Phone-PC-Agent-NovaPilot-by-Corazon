@@ -74,7 +74,7 @@ class FloatingControlOverlay(
     fun render(state: TaskUiState) {
         val pending = state.pendingConfirmation
         val shouldShow = when (state.phase) {
-            TaskPhase.THINKING, TaskPhase.ACTING, TaskPhase.PAUSED -> true
+            TaskPhase.PREPARING, TaskPhase.THINKING, TaskPhase.ACTING, TaskPhase.PAUSED -> true
             TaskPhase.WAITING_CONFIRM -> pending != null
             TaskPhase.IDLE, TaskPhase.WAITING_USER, TaskPhase.DONE, TaskPhase.STOPPED, TaskPhase.ERROR -> false
         }
@@ -106,7 +106,8 @@ class FloatingControlOverlay(
                 paused -> state.pauseReason?.takeIf { it.isNotBlank() }
                     ?: "任务已暂停，点「继续」接着执行。"
                 state.statusText.isNotBlank() -> state.statusText.trim()
-                state.phase == TaskPhase.THINKING -> "正在思考下一步…"
+                state.phase == TaskPhase.PREPARING -> "正在读取屏幕，还没开始思考…"
+                state.phase == TaskPhase.THINKING -> "大模型思考中…"
                 else -> "正在执行操作…"
             }
             titleText?.text = if (paused) "任务已暂停" else "星控 Nova · $stepPrefix"

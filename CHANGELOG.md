@@ -2,6 +2,27 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.8] — 2026-12-22
+
+### 阶段状态可视化：准备中 ≠ 大模型思考中
+
+- `core/Models.kt`：`TaskPhase` 新增 `PREPARING`（准备中），`isActive` 包含它。
+- `core/LiveModels.kt`：`LivePhase` 新增 `PREPARING`；`visualMode` 中 `PREPARING` 映射为 `LISTENING`（呼吸），只有 `THINKING/ACTING/CONNECTING` 才是 `WORKING`（快转）；`overlayTitle` 准备中文案「已收到，正在读取屏幕（还没开始思考）…」、思考中文案「大模型思考中…」；`canInterrupt` 包含 `PREPARING`。
+- `core/AgentEngine.kt`：任务启动、每轮读屏前、动作后等待界面变化前、视觉回退重新读屏前均发 `TaskPhase.PREPARING`（含「还没开始思考」）；真正调用 `callModelWithRetry` 前一刻才发 `TaskPhase.THINKING`「大模型思考中…」；解析失败重试与等待心跳保持 `THINKING`。
+- `app/LiveController.kt`：`submitInstructionInternal` 初始阶段由 `THINKING` 改为 `PREPARING`，状态文案「已收到，正在读取屏幕（还没开始思考）…」；`onPhase` 映射 `TaskPhase.PREPARING -> LivePhase.PREPARING`；恢复默认阶段与打断后文案同步适配。
+- `accessibility/LiveHudOverlay.kt`：`resolveMode` 将 `LISTENING/PREPARING/IDLE` 都映射为呼吸态 `OrbMode.LISTENING`，`THINKING/ACTING` 等才切快速旋转；无障碍描述同步更新。
+- `ui/LiveScreen.kt`：顶部 Pill 与 `ActiveStatusCard` 改为按 `state.phase` 显示（`PREPARING`「已收到 · 准备中」、`THINKING`「大模型思考中」等）；`LiveOrb` mode 与 `livePhaseColor` 支持 `PREPARING`。
+- `service/AgentForegroundService.kt`、`accessibility/FloatingControlOverlay.kt`、`ui/ChatScreen.kt`：映射与文案支持 `PREPARING`（「已收到 · 准备中」/「正在读取屏幕，还没开始思考…」）。
+- 单测：`AgentEngineTest` 更新旧首阶段断言并新增「读屏保持 PREPARING、调用模型时已切 THINKING」顺序测试；新增 `V188PhaseTest` 3 项。
+- `android/app/build.gradle.kts`：`versionCode 20` / `versionName 1.8.8`。
+- 文档同步更新 README、ANDROID_SYNC、android/README.md，并新增 `android/质量核查报告-v1.8.8.md`。
+
+### 测试与构建
+
+- `testDebugUnitTest lintDebug assembleDebug assembleRelease` 成功；**31 个测试类 / 293 项通过 / 0 失败 / 0 跳过**；Lint 0 错误 / 2 个说明性警告（`ObsoleteSdkInt`、`ChromeOsAbiSupport`）。
+- release APK `60,951,449` 字节 SHA-256 `e48bc7541f33a5f763fd9cb7bf77fce8cab74ad0f5fcdbbd1fa715a29bd0cf42`；debug APK `67,685,909` 字节 SHA-256 `64efc6a4b69c95fea0e8d91e29a3bf942f14d1a952d5615b0719c42fbbe9e8ad`；v2 签名与 1.0.0～1.8.7 同一证书。
+- **未做真机验收**：开发环境没有安卓真机/模拟器；语音打断沿用 v1.8.7 逻辑，豆包 API Key 未提供未做云端联调。
+
 ## [Android v1.8.7] — 2026-12-21
 
 ### 修复播报期间语音打断不生效

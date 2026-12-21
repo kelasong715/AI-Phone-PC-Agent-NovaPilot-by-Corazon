@@ -174,7 +174,38 @@ class AgentEngineTest {
         assertEquals(listOf(AgentEngine.PREPARE_DELAY_MS), sleeps)
         assertTrue(device.executed.isEmpty())
         assertTrue(listener.confirmations.isEmpty())
-        assertEquals(TaskPhase.THINKING, listener.phases.first().phase)
+        assertEquals(TaskPhase.PREPARING, listener.phases.first().phase)
+        assertTrue(listener.phases.any { it.phase == TaskPhase.THINKING && it.statusText.contains("大模型思考中") })
+    }
+
+    @Test
+    fun preparingPhaseStaysUntilModelRequestActuallyStarts() = runTest {
+        val phasesDuringObserve = mutableListOf<TaskPhase>()
+        val phasesDuringLlmCall = mutableListOf<TaskPhase>()
+        lateinit var listener: RecordingListener
+        val device = FakeDevice().apply {
+            observeHandler = { include, _ ->
+                // 读屏阶段还没有请求大模型，必须是 PREPARING（星轨呼吸），不能提前显示思考中
+                phasesDuringObserve.add(listener.phases.last().phase)
+                observation(screenshot = if (include) "QUJD" else null)
+            }
+        }
+        val llm = FakeLlm { _, _, _ ->
+            // 真正发起模型请求时已经切到 THINKING（星轨开始快速旋转）
+            phasesDuringLlmCall.add(listener.phases.last().phase)
+            finish("完成")
+        }
+        listener = RecordingListener()
+        val result = AgentEngine(llm = llm, device = device, sleeper = { }).run(
+            RunParams("测试阶段", settings(), pressHomeAtStart = false),
+            listener
+        )
+        assertTrue(result is RunResult.Finished)
+        assertEquals(listOf(TaskPhase.PREPARING), phasesDuringObserve)
+        assertEquals(listOf(TaskPhase.THINKING), phasesDuringLlmCall)
+        val firstThinking = listener.phases.indexOfFirst { it.phase == TaskPhase.THINKING }
+        val firstPreparing = listener.phases.indexOfFirst { it.phase == TaskPhase.PREPARING }
+        assertTrue("必须先准备再思考", firstPreparing >= 0 && firstThinking > firstPreparing)
     }
 
     @Test

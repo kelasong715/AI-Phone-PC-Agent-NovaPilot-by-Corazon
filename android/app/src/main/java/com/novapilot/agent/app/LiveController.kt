@@ -453,7 +453,7 @@ private fun startVoice() {
         _state.update {
             it.copy(
                 paused = false,
-                phase = if (runJob?.isActive == true) it.phase.takeIf { p -> p != LivePhase.PAUSED } ?: LivePhase.THINKING else LivePhase.LISTENING,
+                phase = if (runJob?.isActive == true) it.phase.takeIf { p -> p != LivePhase.PAUSED } ?: LivePhase.PREPARING else LivePhase.LISTENING,
                 statusText = if (instruction.isNullOrBlank()) "继续执行…" else "已继续，正在按新指令执行…",
                 notice = "",
                 lastUpdateAt = System.currentTimeMillis()
@@ -571,15 +571,17 @@ private fun startVoice() {
         val now = System.currentTimeMillis()
         _state.update { state ->
             state.copy(
-                phase = LivePhase.THINKING,
+                // 先进入“准备中”（星轨球保持呼吸）：等旧任务取消、读取屏幕、拼好提示词后，
+                // 真正向大模型发出请求时才由 AgentEngine 切到 THINKING（星轨快速旋转）。
+                phase = LivePhase.PREPARING,
                 paused = false,
                 error = "",
-                notice = if (wasRunning) "已打断旧任务，正在按新指令重规划…" else "",
+                notice = if (wasRunning) "已收到新指令，正在打断旧任务并重新读取屏幕…" else "",
                 lastInstruction = text,
                 currentThought = "",
                 currentAction = "",
                 lastResult = "",
-                statusText = if (wasRunning) "收到新指令，正在打断旧任务并重新观察…" else "正在看屏幕并思考…",
+                statusText = if (wasRunning) "已收到新指令，正在打断旧任务并读取屏幕（还没开始思考）…" else "已收到，正在读取屏幕（还没开始思考）…",
                 pendingConfirmation = null,
                 lastUpdateAt = now
             )
@@ -675,6 +677,7 @@ private fun startVoice() {
             override fun onPhase(phase: TaskPhase, statusText: String, currentStep: Int, maxSteps: Int) {
                 if (gen != generation || !sessionActive) return
                 val livePhase = when (phase) {
+                    TaskPhase.PREPARING -> LivePhase.PREPARING
                     TaskPhase.THINKING -> LivePhase.THINKING
                     TaskPhase.ACTING -> LivePhase.ACTING
                     TaskPhase.WAITING_CONFIRM, TaskPhase.PAUSED -> LivePhase.PAUSED
@@ -1144,7 +1147,8 @@ private fun handleVoicePartial(text: String) {
 
     private fun liveStatusAfterInterrupt(state: LiveUiState): String = when (state.phase) {
         LivePhase.LISTENING, LivePhase.IDLE -> "正在听你说…"
-        LivePhase.THINKING -> "正在思考…"
+        LivePhase.PREPARING -> "已收到，正在读取屏幕（还没开始思考）…"
+        LivePhase.THINKING -> "大模型思考中…"
         LivePhase.ACTING -> "正在执行…"
         LivePhase.PAUSED -> state.statusText
         LivePhase.CONNECTING -> "正在连接…"

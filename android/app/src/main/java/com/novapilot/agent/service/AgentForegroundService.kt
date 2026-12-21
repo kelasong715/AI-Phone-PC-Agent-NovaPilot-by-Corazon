@@ -188,6 +188,7 @@ class AgentForegroundService : Service() {
             LivePhase.PAUSED -> TaskPhase.PAUSED
             LivePhase.ERROR -> TaskPhase.ERROR
             LivePhase.ACTING -> TaskPhase.ACTING
+            LivePhase.PREPARING -> TaskPhase.PREPARING
             LivePhase.THINKING, LivePhase.CONNECTING -> TaskPhase.THINKING
             LivePhase.LISTENING, LivePhase.IDLE -> TaskPhase.ACTING
         }

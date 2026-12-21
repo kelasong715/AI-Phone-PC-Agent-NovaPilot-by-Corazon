@@ -486,6 +486,7 @@ data class ChatUiState(
 
 enum class TaskPhase {
     IDLE,
+    PREPARING,
     THINKING,
     ACTING,
     WAITING_CONFIRM,
@@ -496,7 +497,7 @@ enum class TaskPhase {
     ERROR;
 
     val isActive: Boolean
-        get() = this == THINKING || this == ACTING || this == WAITING_CONFIRM || this == PAUSED
+        get() = this == PREPARING || this == THINKING || this == ACTING || this == WAITING_CONFIRM || this == PAUSED
 }
 
 data class PendingConfirmation(

@@ -191,12 +191,15 @@ fun LiveScreen(
             )
             StatusPill(
                 text = when {
-                    state.active -> when (state.visualMode) {
-                        LiveVisualMode.LISTENING -> "倾听中"
-                        LiveVisualMode.WORKING -> "干活中"
-                        LiveVisualMode.PAUSED -> "已暂停"
-                        LiveVisualMode.ERROR -> "需处理"
-                        LiveVisualMode.IDLE -> "待机"
+                    state.active -> when (state.phase) {
+                        LivePhase.PREPARING -> "已收到 · 准备中"
+                        LivePhase.THINKING -> "思考中"
+                        LivePhase.ACTING -> "执行中"
+                        LivePhase.CONNECTING -> "连接中"
+                        LivePhase.LISTENING -> if (state.speaking) "播报中" else "倾听中"
+                        LivePhase.PAUSED -> "已暂停"
+                        LivePhase.ERROR -> "需处理"
+                        LivePhase.IDLE -> "待机"
                     }
                     accessibilityConnected -> "就绪"
                     else -> "需无障碍"
@@ -519,12 +522,15 @@ private fun ActiveStatusCard(
             )
             Spacer(Modifier.height(2.dp))
             StatusPill(
-                text = when (state.visualMode) {
-                    LiveVisualMode.LISTENING -> if (state.speaking) "播报中" else "正在听"
-                    LiveVisualMode.WORKING -> if (state.phase == LivePhase.ACTING) "执行中" else "思考中"
-                    LiveVisualMode.PAUSED -> "已暂停"
-                    LiveVisualMode.ERROR -> "需要处理"
-                    LiveVisualMode.IDLE -> "待机"
+                text = when (state.phase) {
+                    LivePhase.PREPARING -> "已收到 · 准备中"
+                    LivePhase.THINKING -> "大模型思考中"
+                    LivePhase.ACTING -> "执行中"
+                    LivePhase.CONNECTING -> "连接中"
+                    LivePhase.LISTENING -> if (state.speaking) "播报中" else "正在听"
+                    LivePhase.PAUSED -> "已暂停"
+                    LivePhase.ERROR -> "需要处理"
+                    LivePhase.IDLE -> "待机"
                 },
                 color = phaseColor
             )
@@ -923,7 +929,7 @@ private fun LiveOrb(
         !active -> LiveVisualMode.IDLE
         phase == LivePhase.PAUSED -> LiveVisualMode.PAUSED
         phase == LivePhase.ERROR -> LiveVisualMode.ERROR
-        phase == LivePhase.LISTENING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
+        phase == LivePhase.LISTENING || phase == LivePhase.PREPARING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
         else -> LiveVisualMode.WORKING
     }
     val transition = rememberInfiniteTransition(label = "starOrbitOrb")
@@ -1228,7 +1234,7 @@ private fun DrawScope.drawErrorGlyph(
 }
 
 private fun livePhaseColor(phase: LivePhase): Color = when (phase) {
-    LivePhase.LISTENING -> NovaColors.Cyan
+    LivePhase.LISTENING, LivePhase.PREPARING -> NovaColors.Cyan
     LivePhase.CONNECTING, LivePhase.THINKING -> NovaColors.Warning
     LivePhase.ACTING -> NovaColors.Success
     LivePhase.PAUSED -> NovaColors.TextSecondary

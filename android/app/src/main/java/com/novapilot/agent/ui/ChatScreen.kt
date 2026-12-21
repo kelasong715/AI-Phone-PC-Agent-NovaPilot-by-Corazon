@@ -989,6 +989,8 @@ private fun AssistantMessage(
                             StatusPill("等待确认", NovaColors.Warning)
                         isActive && taskState.phase == TaskPhase.PAUSED ->
                             StatusPill("已暂停", NovaColors.Warning)
+                        isActive && taskState.phase == TaskPhase.PREPARING ->
+                            StatusPill("已收到 · 准备中", NovaColors.Cyan)
                         isActive && taskState.phase == TaskPhase.THINKING ->
                             StatusPill("思考中", NovaColors.Cyan)
                         isActive ->

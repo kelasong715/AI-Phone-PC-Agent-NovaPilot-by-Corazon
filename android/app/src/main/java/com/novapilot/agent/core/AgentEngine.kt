@@ -89,7 +89,7 @@ class AgentEngine(
         var noProgressStreak = 0
         val loopGuard = DecisionLoopGuard()
 
-        listener.onPhase(TaskPhase.THINKING, "正在准备手机屏幕…", 1, limit)
+        listener.onPhase(TaskPhase.PREPARING, "已收到指令，正在准备手机屏幕（还没开始思考）…", 1, limit)
         if (params.pressHomeAtStart) {
             try {
                 device.pressHomeForPreparation()
@@ -111,7 +111,7 @@ class AgentEngine(
                 warning = null
             }
             val stepNo = currentStep + 1
-            listener.onPhase(TaskPhase.THINKING, "正在读取屏幕并思考…", stepNo, limit)
+            listener.onPhase(TaskPhase.PREPARING, "正在读取屏幕（还没开始思考）…", stepNo, limit)
 
             var observation = try {
                 device.observe(settings.visionEnabled && !visionBlocked)
@@ -220,6 +220,8 @@ class AgentEngine(
                         liveProactiveAnnotate = params.liveProactiveAnnotate
                     )
                     try {
+                        // 到这里屏幕观察与提示词已准备好，真正向大模型发出请求：从“准备中”切到“思考中”
+                        listener.onPhase(TaskPhase.THINKING, "大模型思考中…", stepNo, limit)
                         rawResponse = callModelWithRetry(settings, messages, listener, stepNo, limit, params.liveMode)
                     } catch (e: CancellationException) {
                         throw e
@@ -239,6 +241,7 @@ class AgentEngine(
                                 visionBlocked = true
                                 listener.onVisionUnsupported()
                                 listener.onNotice("当前模型不支持图片输入，已自动切换为纯控件树模式，并已在设置中关闭视觉模式。")
+                                listener.onPhase(TaskPhase.PREPARING, "切换为纯控件模式，重新读取屏幕…", stepNo, limit)
                                 observation = try {
                                     device.observe(false)
                                 } catch (ce: CancellationException) {
@@ -501,7 +504,7 @@ class AgentEngine(
                     currentStep = stepNo
                     // limit <= 0 表示无上限：不主动停下，直到任务完成、向用户提问或用户点击停止
                     if (limit > 0 && currentStep >= limit) break
-                    listener.onPhase(TaskPhase.THINKING, "查看界面变化…", currentStep + 1, limit)
+                    listener.onPhase(TaskPhase.PREPARING, "查看界面变化（还没开始思考）…", currentStep + 1, limit)
                     settleAfterAction(
                         action = action,
                         liveMode = params.liveMode,

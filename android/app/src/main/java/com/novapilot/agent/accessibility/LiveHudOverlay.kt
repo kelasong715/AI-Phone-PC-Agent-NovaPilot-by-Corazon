@@ -142,7 +142,9 @@ class LiveHudOverlay(
         state.paused || state.phase == LivePhase.PAUSED -> OrbMode.PAUSED
         state.phase == LivePhase.ERROR -> OrbMode.ERROR
         state.phase == LivePhase.LISTENING && state.speaking -> OrbMode.SPEAKING
-        state.phase == LivePhase.LISTENING || state.phase == LivePhase.IDLE -> OrbMode.LISTENING
+        // LISTENING=正在接收语音，PREPARING=已收到消息/正在读屏但大模型还没开始思考：都保持呼吸；
+        // 只有真正进入 THINKING/ACTING 才切到快速旋转的 WORKING。
+        state.phase == LivePhase.LISTENING || state.phase == LivePhase.PREPARING || state.phase == LivePhase.IDLE -> OrbMode.LISTENING
         else -> OrbMode.WORKING
     }
 
@@ -394,7 +396,7 @@ class LiveHudOverlay(
             palette = orbPalette(newMode)
             animating = newMode != OrbMode.IDLE && newMode != OrbMode.PAUSED
             contentDescription = when (newMode) {
-                OrbMode.LISTENING -> "星控悬浮星轨球：正在接收语音，点击展开暂停与停止"
+                OrbMode.LISTENING -> "星控悬浮星轨球：正在接收语音或准备中（还没开始思考），点击展开暂停与停止"
                 OrbMode.SPEAKING -> "星控悬浮星轨球：正在播报，点击展开暂停与停止"
                 OrbMode.WORKING -> "星控悬浮星轨球：正在思考，点击展开暂停与停止"
                 OrbMode.PAUSED -> "星控悬浮星轨球：已暂停，点击展开继续与停止"
