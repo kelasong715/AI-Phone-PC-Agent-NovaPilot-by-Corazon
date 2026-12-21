@@ -186,7 +186,7 @@ fun LiveScreen(
                 GradientTitle("实时互动", fontSize = 26)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Skydive 风格云朵 · 倾听呼吸 · 干活旋转 · 随时打断",
+                    text = "星球星轨 · 倾听呼吸 · 思考星轨旋转 · 随时打断",
                     color = NovaColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -434,7 +434,7 @@ private fun IdleHeroCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "不需要 Realtime Key：直接使用你当前选中的正常 API 与视觉模型。" +
-                    "Skydive 风格云朵核心：倾听时呼吸式微放大/微缩小，开始思考或执行后持续旋转；" +
+                    "星球 + 星轨核心：倾听时整颗星轨球呼吸式微放大/微缩小（星轨静止），开始思考或执行后三条星轨以不同速度相对旋转；" +
                     "支持边说边做、随时打断，关键位置还能在屏幕上圈出来。",
                 color = NovaColors.TextSecondary,
                 fontSize = 12.5.sp,
@@ -538,7 +538,7 @@ private fun IdleHeroCard(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "开始后会显示可拖动的实时悬浮条和屏幕标注层。切到别的 App 也可以继续说话或回到本页输入指令；敏感操作仍会先请你确认。",
+                text = "开始后左上角会显示一个 64dp 可拖动星轨悬浮球（没有对话框背景，单击打开本页）和屏幕标注层。切到别的 App 也可以继续说话或回到本页输入指令；敏感操作仍会先请你确认。",
                 color = NovaColors.TextMuted,
                 fontSize = 11.sp,
                 lineHeight = 15.5.sp,
@@ -613,8 +613,8 @@ private fun ActiveStatusCard(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     text = when (state.visualMode) {
-                        LiveVisualMode.WORKING -> "云朵旋转干活 · 正常 API"
-                        LiveVisualMode.LISTENING -> if (state.speaking) "云朵播报 · 正常 API" else "云朵呼吸倾听 · 正常 API"
+                        LiveVisualMode.WORKING -> "星轨旋转思考 · 正常 API"
+                        LiveVisualMode.LISTENING -> if (state.speaking) "星轨球播报 · 正常 API" else "星轨球呼吸倾听 · 正常 API"
                         else -> micLine
                     },
                     color = NovaColors.TextMuted,
@@ -999,11 +999,11 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
 }
 
 /**
- * Skydive 风格云朵核心动效（v1.8.2）：
- * - 整体是一朵 8 瓣浅蓝渐变云朵/花朵，内部是深蓝圆角播放核心，对齐参考图；
- * - 倾听（含播报）：不旋转，只做呼吸式微放大/微缩小；播报时渐变换紫；
- * - 干活（连接/思考/执行统一）：整朵云持续旋转，叠很轻的呼吸脉冲；
- * - 待机：微弱呼吸；暂停/出错：降低饱和度并展示暂停/警示标识。
+ * 星轨星球核心动效（v1.8.4）：
+ * - 中心一颗带径向渐变高光的星球，外圈三条不同倾角的椭圆星轨，每条星轨各带卫星光点；
+ * - 倾听（含播报）：星轨静止，整颗星球与星轨做呼吸式放大/缩小；播报时整体渐变换紫、呼吸更快；
+ * - 思考/干活（连接/思考/执行）：三条星轨以 2s / 3s / 4s 周期相反方向相对旋转；
+ * - 待机：微弱呼吸；暂停/出错：低饱和静态并显示暂停/警示标识。
  */
 @Composable
 private fun LiveOrb(
@@ -1019,14 +1019,15 @@ private fun LiveOrb(
         phase == LivePhase.LISTENING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
         else -> LiveVisualMode.WORKING
     }
-    val transition = rememberInfiniteTransition(label = "skydiveOrb")
-    val rotation by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "starOrbitOrb")
+    val orbitClock by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            tween(LiveOrbMotion.WORKING_ROTATION_PERIOD_MS, easing = LinearEasing)
+            // 12s = 2s / 3s / 4s 的公倍数，循环回到 0 时三条星轨相位无缝衔接
+            tween(ORBIT_CLOCK_PERIOD_MS, easing = LinearEasing)
         ),
-        label = "orbRotation"
+        label = "orbitClock"
     )
     val breath by transition.animateFloat(
         initialValue = 0f,
@@ -1039,214 +1040,182 @@ private fun LiveOrb(
     )
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val baseRadius = size.minDimension * 0.40f
+        val unit = size.minDimension
         val scale = LiveOrbMotion.scaleFor(mode, breath, speaking)
-        val rotationDeg = if (LiveOrbMotion.rotates(mode)) rotation else 0f
-        drawSkydiveBlob(
+        drawStarOrbitOrb(
             center = center,
-            radius = baseRadius * scale,
-            rotationDeg = rotationDeg,
+            unit = unit,
             mode = mode,
             speaking = speaking,
-            breath = breath
+            breath = breath,
+            elapsedMs = (orbitClock * ORBIT_CLOCK_PERIOD_MS).toLong(),
+            scale = scale
         )
     }
 }
 
-private data class SkydivePalette(
-    val body: List<Color>,
-    val rim: List<Color>,
+private const val ORBIT_CLOCK_PERIOD_MS = 12000
+
+private data class StarOrbPalette(
+    val light: Color,
+    val mid: Color,
+    val deep: Color,
+    val rim: Color,
     val glow: Color,
     val glowAlpha: Float,
-    val glyphTop: Color,
-    val glyphBottom: Color
+    val ring: Color,
+    val ringAlpha: Float,
+    val satellite: Color,
+    val glyph: Color
 )
 
-private fun skydivePalette(mode: LiveVisualMode, speaking: Boolean): SkydivePalette = when (mode) {
-    LiveVisualMode.LISTENING -> if (speaking) SkydivePalette(
-        body = listOf(Color(0xFFF7F0FF), Color(0xFFD3C1FF), Color(0xFF9A95FF), Color(0xFF6F72F5)),
-        rim = listOf(Color.White, Color(0xFFD8C8FF), Color(0xFF7F7CFF)),
-        glow = Color(0xFFB79CFF),
-        glowAlpha = 0.34f,
-        glyphTop = Color(0xFF4B2376),
-        glyphBottom = Color(0xFF140B45)
-    ) else SkydivePalette(
-        body = listOf(Color(0xFFEAFDFF), Color(0xFFA9F0FF), Color(0xFF4FC0FF), Color(0xFF3F73F4)),
-        rim = listOf(Color.White, Color(0xFFC4F7FF), Color(0xFF5C9BFF)),
-        glow = Color(0xFF5FE8FF),
-        glowAlpha = 0.32f,
-        glyphTop = Color(0xFF0A607E),
-        glyphBottom = Color(0xFF0D0D45)
+private fun starOrbPalette(mode: LiveVisualMode, speaking: Boolean): StarOrbPalette = when (mode) {
+    LiveVisualMode.LISTENING -> if (speaking) StarOrbPalette(
+        light = Color(0xFFF3E9FF), mid = Color(0xFFB39BFF), deep = Color(0xFF5241D8),
+        rim = Color(0xFFF7F0FF), glow = Color(0xFFB79CFF), glowAlpha = 0.42f,
+        ring = Color(0xFFC9B8FF), ringAlpha = 0.68f, satellite = Color(0xFFFAF5FF), glyph = Color(0xFF1B0D52)
+    ) else StarOrbPalette(
+        light = Color(0xFFDDFBFF), mid = Color(0xFF57D2FF), deep = Color(0xFF1F4CE0),
+        rim = Color(0xFFE9FDFF), glow = Color(0xFF5FE8FF), glowAlpha = 0.40f,
+        ring = Color(0xFF7FEFFF), ringAlpha = 0.62f, satellite = Color(0xFFF2FFFF), glyph = Color(0xFF08204D)
     )
-    LiveVisualMode.WORKING -> SkydivePalette(
-        body = listOf(Color(0xFFE5FFFC), Color(0xFF8CF5FF), Color(0xFF35B4FF), Color(0xFF4A5CF4)),
-        rim = listOf(Color.White, Color(0xFFB8F7FF), Color(0xFF6384FF)),
-        glow = Color(0xFF4BEAFF),
-        glowAlpha = 0.40f,
-        glyphTop = Color(0xFF075C78),
-        glyphBottom = Color(0xFF0A0B42)
+    LiveVisualMode.WORKING -> StarOrbPalette(
+        light = Color(0xFFDFFFFC), mid = Color(0xFF5AE8FF), deep = Color(0xFF2A45EE),
+        rim = Color(0xFFE4FEFF), glow = Color(0xFF4BEAFF), glowAlpha = 0.46f,
+        ring = Color(0xFF8CF5FF), ringAlpha = 0.76f, satellite = Color.White, glyph = Color(0xFF071A4E)
     )
-    LiveVisualMode.IDLE -> SkydivePalette(
-        body = listOf(Color(0xFFEAF9FF), Color(0xFFADE4FF), Color(0xFF62B9FF), Color(0xFF5D7FE8)),
-        rim = listOf(Color.White, Color(0xFFCDF2FF), Color(0xFF7B97FF)),
-        glow = Color(0xFF6FD8FF),
-        glowAlpha = 0.24f,
-        glyphTop = Color(0xFF145F7A),
-        glyphBottom = Color(0xFF121444)
+    LiveVisualMode.IDLE -> StarOrbPalette(
+        light = Color(0xFFEAF9FF), mid = Color(0xFF7DD2FF), deep = Color(0xFF4063DF),
+        rim = Color(0xFFE8F8FF), glow = Color(0xFF6FD8FF), glowAlpha = 0.28f,
+        ring = Color(0xFF9BDCFF), ringAlpha = 0.48f, satellite = Color(0xFFF0FBFF), glyph = Color(0xFF0D1E4B)
     )
-    LiveVisualMode.PAUSED -> SkydivePalette(
-        body = listOf(Color(0xFFF0F5FB), Color(0xFFC5D2E2), Color(0xFF94A4BA), Color(0xFF73839B)),
-        rim = listOf(Color.White.copy(alpha = 0.85f), Color(0xFFBBC9DB), Color(0xFF7D8FA8)),
-        glow = Color(0xFF9FB2CC),
-        glowAlpha = 0.16f,
-        glyphTop = Color(0xFF293B54),
-        glyphBottom = Color(0xFF111A2C)
+    LiveVisualMode.PAUSED -> StarOrbPalette(
+        light = Color(0xFFF0F5FB), mid = Color(0xFFB5C4D8), deep = Color(0xFF61728D),
+        rim = Color(0xFFE6EEF8), glow = Color(0xFF9FB2CC), glowAlpha = 0.16f,
+        ring = Color(0xFFB6C4D8), ringAlpha = 0.40f, satellite = Color(0xFFE7EEF8), glyph = Color(0xFF1B2A42)
     )
-    LiveVisualMode.ERROR -> SkydivePalette(
-        body = listOf(Color(0xFFFFF1F1), Color(0xFFFFB8C0), Color(0xFFFF7B8D), Color(0xFFD94D68)),
-        rim = listOf(Color.White, Color(0xFFFFC8CF), Color(0xFFE2617A)),
-        glow = Color(0xFFFF7A86),
-        glowAlpha = 0.32f,
-        glyphTop = Color.White,
-        glyphBottom = Color(0xFFFFE1E5)
+    LiveVisualMode.ERROR -> StarOrbPalette(
+        light = Color(0xFFFFE4E6), mid = Color(0xFFFF8D9B), deep = Color(0xFFC93656),
+        rim = Color(0xFFFFEFF0), glow = Color(0xFFFF6F80), glowAlpha = 0.42f,
+        ring = Color(0xFFFF98A5), ringAlpha = 0.62f, satellite = Color(0xFFFFF3F4), glyph = Color.White
     )
 }
 
-private fun DrawScope.drawSkydiveBlob(
+private fun DrawScope.drawStarOrbitOrb(
     center: Offset,
-    radius: Float,
-    rotationDeg: Float,
+    unit: Float,
     mode: LiveVisualMode,
     speaking: Boolean,
-    breath: Float
+    breath: Float,
+    elapsedMs: Long,
+    scale: Float
 ) {
-    val palette = skydivePalette(mode, speaking)
-    val rotationRad = (rotationDeg * PI / 180.0).toFloat()
+    val palette = starOrbPalette(mode, speaking)
     val breathing = 0.72f + 0.28f * breath
+    val cx = center.x
+    val cy = center.y
 
-    // 柔和外光晕：先画两圈半透明的云朵轮廓，形成参考图那种发光边缘
-    drawPath(
-        path = skydiveBlobPath(center, radius * (1.12f + 0.025f * breath), rotationRad * 0.45f),
-        color = palette.glow.copy(alpha = palette.glowAlpha * breathing)
-    )
-    drawPath(
-        path = skydiveBlobPath(center, radius * 1.055f, rotationRad),
-        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.16f else 0.34f)
-    )
-
-    val blob = skydiveBlobPath(center, radius, rotationRad)
-    drawPath(
-        path = blob,
+    // 1) 星球外晕：呼吸时亮度跟随起伏
+    val haloRadius = unit * 0.5f * scale
+    drawCircle(
         brush = Brush.radialGradient(
-            colors = palette.body,
-            center = Offset(center.x - radius * 0.20f, center.y - radius * 0.26f),
-            radius = radius * 1.42f
-        )
-    )
-    // 内部柔光让云朵中间更通透
-    drawPath(
-        path = skydiveBlobPath(center, radius * 0.80f, rotationRad),
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f), Color.Transparent),
-            center = Offset(center.x - radius * 0.24f, center.y - radius * 0.28f),
-            radius = radius * 0.9f
-        )
-    )
-    // 双层高光描边：外圈亮蓝、内圈白色玻璃感
-    drawPath(
-        path = blob,
-        brush = Brush.linearGradient(
-            colors = palette.rim,
-            start = Offset(center.x - radius, center.y - radius),
-            end = Offset(center.x + radius, center.y + radius)
+            colors = listOf(
+                palette.glow.copy(alpha = palette.glowAlpha * breathing),
+                palette.glow.copy(alpha = palette.glowAlpha * 0.28f * breathing),
+                Color.Transparent
+            ),
+            center = center,
+            radius = haloRadius
         ),
-        style = Stroke(
-            width = (radius * 0.032f).coerceAtLeast(1.7.dp.toPx()),
-            join = StrokeJoin.Round
-        )
-    )
-    drawPath(
-        path = skydiveBlobPath(center, radius * 0.895f, rotationRad),
-        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.24f else 0.46f),
-        style = Stroke(width = (radius * 0.014f).coerceAtLeast(1.dp.toPx()))
+        radius = haloRadius,
+        center = center
     )
 
-    // 中心标识：深蓝播放三角（参考图），暂停/出错替换为对应符号
-    when (mode) {
-        LiveVisualMode.PAUSED -> drawPauseGlyph(center, radius, palette)
-        LiveVisualMode.ERROR -> drawErrorGlyph(center, radius, palette, breath)
-        else -> drawPlayGlyph(center, radius, rotationRad, palette, speaking, breath)
-    }
-
-    // 周围几颗小光点：干活时随云朵一起绕行，倾听时轻微浮动
-    if (mode != LiveVisualMode.PAUSED && mode != LiveVisualMode.ERROR) {
-        val orbit = if (mode == LiveVisualMode.WORKING) rotationDeg else breath * 10f
-        for (index in 0 until 4) {
-            val angle = ((orbit + index * 90f + 28f) * PI / 180.0)
-            val distance = radius * (1.19f + 0.035f * (index % 2))
-            val point = Offset(
-                center.x + cos(angle).toFloat() * distance,
-                center.y + sin(angle).toFloat() * distance
+    // 2) 三条椭圆星轨：思考/干活时各自以不同速度、相反方向旋转；倾听时静止
+    val ringMajor = floatArrayOf(0.420f, 0.375f, 0.320f)
+    val ringMinor = floatArrayOf(0.145f, 0.120f, 0.098f)
+    val baseTilt = floatArrayOf(-24f, 42f, 84f)
+    for (index in 0 until LiveOrbMotion.ORBIT_RING_COUNT) {
+        val spin = LiveOrbMotion.ringRotationDegrees(mode, elapsedMs, index)
+        val angle = baseTilt[index] + spin
+        val a = unit * ringMajor[index] * scale
+        val b = unit * ringMinor[index] * scale
+        val ringAlpha = when (mode) {
+            LiveVisualMode.WORKING -> palette.ringAlpha
+            LiveVisualMode.LISTENING -> palette.ringAlpha * (0.72f + 0.28f * breath)
+            LiveVisualMode.IDLE -> palette.ringAlpha * 0.8f
+            else -> palette.ringAlpha
+        }.coerceIn(0f, 1f)
+        rotate(degrees = angle, pivot = center) {
+            drawOval(
+                color = palette.ring.copy(alpha = ringAlpha),
+                topLeft = Offset(cx - a, cy - b),
+                size = Size(a * 2f, b * 2f),
+                style = Stroke(width = (unit * (if (index == 0) 0.016f else 0.012f)).coerceAtLeast(1.15.dp.toPx()))
             )
-            val dotRadius = radius * (if (index % 2 == 0) 0.026f else 0.018f)
-            drawCircle(color = palette.glow.copy(alpha = 0.34f), radius = dotRadius * 2.4f, center = point)
-            drawCircle(color = Color.White.copy(alpha = 0.86f), radius = dotRadius, center = point)
+            // 星轨上的卫星光点（贴在本轨外侧端点，随轨道一起转）
+            val dotCenter = Offset(cx + a * 0.96f, cy)
+            val dotR = unit * (if (index == 0) 0.028f else if (index == 1) 0.023f else 0.019f) * scale
+            drawCircle(color = palette.glow.copy(alpha = 0.36f), radius = dotR * 2.2f, center = dotCenter)
+            val satAlpha = when (mode) {
+                LiveVisualMode.PAUSED -> 0.58f
+                LiveVisualMode.LISTENING -> (0.72f + 0.28f * breath).coerceIn(0f, 1f)
+                else -> 1f
+            }
+            drawCircle(color = palette.satellite.copy(alpha = satAlpha), radius = dotR, center = dotCenter)
+            // 尾迹小光点，强调旋转方向
+            val tailX = cx + a * cos(-0.34f)
+            val tailY = cy + b * sin(-0.34f)
+            drawCircle(
+                color = palette.ring.copy(alpha = if (mode == LiveVisualMode.WORKING) 0.60f else 0.34f),
+                radius = dotR * 0.48f,
+                center = Offset(tailX, tailY)
+            )
         }
     }
-}
 
-private fun DrawScope.drawPlayGlyph(
-    center: Offset,
-    radius: Float,
-    rotationRad: Float,
-    palette: SkydivePalette,
-    speaking: Boolean,
-    breath: Float
-) {
-    // 圆角三角形用「同色粗描边 + 填充」获得圆润边角，再整体随云朵旋转
-    val scale = if (speaking) 1f + 0.05f * breath else 1f
-    val ax = -0.23f * radius * scale
-    val bx = 0.43f * radius * scale
-    val halfH = 0.36f * radius * scale
-    val top = rotatePoint(center, ax, -halfH, rotationRad)
-    val bottom = rotatePoint(center, ax, halfH, rotationRad)
-    val tip = rotatePoint(center, bx, 0f, rotationRad)
-    val triangle = Path().apply {
-        moveTo(top.x, top.y)
-        lineTo(bottom.x, bottom.y)
-        lineTo(tip.x, tip.y)
-        close()
+    // 3) 中心星球：径向渐变球体 + 亮边 + 左上方高光
+    val orbR = unit * 0.145f * scale
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(palette.light, palette.mid, palette.deep),
+            center = Offset(cx - orbR * 0.34f, cy - orbR * 0.38f),
+            radius = orbR * 1.75f
+        ),
+        radius = orbR,
+        center = center
+    )
+    drawCircle(
+        color = palette.rim.copy(alpha = 0.88f),
+        radius = orbR,
+        center = center,
+        style = Stroke(width = (unit * 0.015f).coerceAtLeast(1.6.dp.toPx()))
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.46f else 0.68f),
+        radius = orbR * 0.16f,
+        center = Offset(cx - orbR * 0.34f, cy - orbR * 0.38f)
+    )
+
+    // 4) 状态符号：暂停 / 出错
+    when (mode) {
+        LiveVisualMode.PAUSED -> drawPauseGlyph(center, orbR, palette)
+        LiveVisualMode.ERROR -> drawErrorGlyph(center, orbR, palette, breath)
+        else -> Unit
     }
-    val brush = Brush.linearGradient(
-        colors = listOf(palette.glyphTop, palette.glyphBottom),
-        start = Offset(center.x - radius * 0.3f, center.y - radius * 0.45f),
-        end = Offset(center.x + radius * 0.45f, center.y + radius * 0.42f)
-    )
-    val roundWidth = radius * 0.17f
-    drawPath(
-        path = triangle,
-        brush = brush,
-        style = Stroke(width = roundWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-    drawPath(path = triangle, brush = brush)
 }
 
 private fun DrawScope.drawPauseGlyph(
     center: Offset,
     radius: Float,
-    palette: SkydivePalette
+    palette: StarOrbPalette
 ) {
-    val barW = radius * 0.17f
-    val barH = radius * 0.58f
-    val offset = radius * 0.23f
-    val brush = Brush.linearGradient(
-        colors = listOf(palette.glyphTop, palette.glyphBottom),
-        start = Offset(center.x, center.y - barH / 2f),
-        end = Offset(center.x, center.y + barH / 2f)
-    )
+    val barW = radius * 0.20f
+    val barH = radius * 0.64f
+    val offset = radius * 0.25f
     for (sign in listOf(-1f, 1f)) {
         drawRoundRect(
-            brush = brush,
+            color = palette.glyph,
             topLeft = Offset(center.x + sign * offset - barW / 2f, center.y - barH / 2f),
             size = Size(barW, barH),
             cornerRadius = CornerRadius(barW / 2f, barW / 2f)
@@ -1257,78 +1226,21 @@ private fun DrawScope.drawPauseGlyph(
 private fun DrawScope.drawErrorGlyph(
     center: Offset,
     radius: Float,
-    palette: SkydivePalette,
+    palette: StarOrbPalette,
     breath: Float
 ) {
-    val brush = Brush.verticalGradient(
-        colors = listOf(palette.glyphTop, palette.glyphBottom),
-        startY = center.y - radius * 0.4f,
-        endY = center.y + radius * 0.4f
-    )
-    val barWidth = radius * 0.16f
+    val barWidth = radius * 0.21f
     drawRoundRect(
-        brush = brush,
-        topLeft = Offset(center.x - barWidth / 2f, center.y - radius * 0.36f),
-        size = Size(barWidth, radius * 0.48f),
+        color = palette.glyph,
+        topLeft = Offset(center.x - barWidth / 2f, center.y - radius * 0.42f),
+        size = Size(barWidth, radius * 0.54f),
         cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
     )
     drawCircle(
-        brush = brush,
-        radius = radius * (0.09f + 0.012f * breath),
-        center = Offset(center.x, center.y + radius * 0.29f)
+        color = palette.glyph,
+        radius = radius * (0.11f + 0.012f * breath),
+        center = Offset(center.x, center.y + radius * 0.34f)
     )
-}
-
-private fun rotatePoint(center: Offset, x: Float, y: Float, rotationRad: Float): Offset {
-    val c = cos(rotationRad.toDouble()).toFloat()
-    val s = sin(rotationRad.toDouble()).toFloat()
-    return Offset(
-        center.x + x * c - y * s,
-        center.y + x * s + y * c
-    )
-}
-
-/**
- * 8 瓣云朵/花朵轮廓：极坐标 r(θ)=R*(0.88 + 0.10*cos(8θ) + 0.018*cos(4θ))，
- * 用中点二次贝塞尔平滑连接，得到参考图那种柔和的云朵边。
- */
-private fun skydiveBlobPath(
-    center: Offset,
-    radius: Float,
-    rotationRad: Float,
-    phase: Float = 0f
-): Path {
-    val count = 96
-    val points = ArrayList<Offset>(count)
-    for (index in 0 until count) {
-        val angle = index.toFloat() / count * (2.0 * PI).toFloat()
-        val lobe = cos((8.0 * angle + phase).toDouble()).toFloat()
-        val secondary = cos((4.0 * angle + phase).toDouble()).toFloat()
-        val localRadius = radius * (0.88f + 0.10f * lobe + 0.018f * secondary)
-        val rotated = angle + rotationRad
-        points.add(
-            Offset(
-                center.x + cos(rotated.toDouble()).toFloat() * localRadius,
-                center.y + sin(rotated.toDouble()).toFloat() * localRadius
-            )
-        )
-    }
-    val path = Path()
-    val last = points.last()
-    val first = points.first()
-    path.moveTo((last.x + first.x) / 2f, (last.y + first.y) / 2f)
-    for (index in 0 until count) {
-        val point = points[index]
-        val next = points[(index + 1) % count]
-        path.quadraticBezierTo(
-            point.x,
-            point.y,
-            (point.x + next.x) / 2f,
-            (point.y + next.y) / 2f
-        )
-    }
-    path.close()
-    return path
 }
 
 private fun livePhaseColor(phase: LivePhase): Color = when (phase) {

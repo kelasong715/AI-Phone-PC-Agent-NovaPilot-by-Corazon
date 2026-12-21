@@ -2,6 +2,28 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.4] — 2026-12-21
+
+### 重做 / 实时悬浮 UI 改为「星球 + 星轨」小球，不再使用对话框式面板
+
+- `accessibility/LiveHudOverlay.kt` 整文件重写：
+  - 去掉顶部 372dp 宽圆角面板、标题/副标题/识别文字/延迟/Token、开麦/暂停/停止/允许/拒绝按钮行 —— **不再有任何对话框、胶囊或文字窗格**。
+  - 新悬浮层是一个 `64dp × 64dp` 全透明窗口（`TYPE_ACCESSIBILITY_OVERLAY`），只用 Android Canvas 自绘：中心一颗径向渐变星球（球体高光 + 亮边），外圈 3 条不同倾角（-24° / 42° / 84°）的椭圆星轨，每条星轨带卫星光点与尾迹点；窗口默认贴在**左上角**（x=8dp，y=40dp，每次开始实时互动自动回到左上角）。
+  - **动画语义**：倾听/接收语音时星轨全部静止，整颗星球+星轨按 `LiveOrbMotion` 做呼吸式放大缩小（悬浮球因尺寸小把幅度放大 1.9 倍，0.92～1.07；播报转紫且呼吸更快）；连接/思考/执行（`WORKING`）时三条星轨以 **2s / 3s / 4s** 周期、正反交替相对旋转（`ringRotationDegrees`），同时只保留极轻呼吸；暂停为灰蓝静止 + 中心暂停条；出错/待确认分别为红橙/琥珀脉冲 + 感叹号（待确认提示点击打开实时页）。
+  - **交互**：整颗悬浮球可单指拖动（自动限制在屏幕内，不拦截窗外触摸），单击 `performClick()` 打开 App 并跳到「实时」标签页（`MainActivity` 新增 `EXTRA_OPEN_LIVE` 与 `onNewIntent` 处理，`NovaRoot` 增加 `openLiveRequest` 参数）；控制按钮仍保留在实时页面与通知栏动作中。
+  - 全屏透明 `AnnotationCanvasView` 标注层（圆圈/方框/箭头/标点 + 文字气泡）保留，独立于悬浮球，不拦截触摸。
+- `ui/LiveScreen.kt`：`LiveOrb` 从 8 瓣云朵重绘为同款「星球 + 三条椭圆星轨」核心（172dp 待机 / 168dp 运行态），倾听呼吸缩放（星轨静止）、干活星轨相对旋转（2s/3s/4s），播报转紫更快；移除云朵路径、播放三角与周围光点，保留暂停条/出错感叹号；同步更新实时页文案为「星球星轨 · 倾听呼吸 · 思考星轨旋转」。
+- `core/LiveModels.kt`：`LiveOrbMotion` 新增 `WORKING_ORBIT_PERIODS_MS = [2000, 3000, 4000]`、`ORBIT_RING_COUNT = 3` 与纯函数 `ringRotationDegrees(mode, elapsedMs, ringIndex)`：仅 `WORKING` 旋转，三条星轨速度不同、方向 +/− 交替，`LISTENING/IDLE/PAUSED/ERROR` 恒为 0；原有呼吸周期/缩放常量保持不变。
+- `accessibility/NovaAccessibilityService.kt`：`LiveHudOverlay.Callbacks` 精简为 `onOpenLive()`，单击悬浮球通过 `Intent` 打开 `MainActivity` 并带 `OPEN_LIVE` extra。
+- `app/LiveController.kt`、`ui/SettingsScreen.kt`：确认提示与实时设置说明同步改为星轨悬浮球/实时页操作说明。
+- `android/app/build.gradle.kts`：`versionCode 16` / `versionName 1.8.4`。
+
+### 测试与构建
+
+- 新增 `StarOrbitV184Test` 3 项：倾听/待机/暂停/出错星轨恒不旋转；思考/干活三条星轨速度不同且方向交替（半周期 ±180°）；角度按周期无缝回绕、越界索引夹取、12s 公倍数循环归零；合计 **28 个测试类 / 278 项通过 / 0 失败 / 0 跳过**。
+- 执行 `testDebugUnitTest lintDebug assembleDebug assembleRelease` 全部成功（BUILD SUCCESSFUL）；Lint 0 错误 / 2 个说明性警告（既有 `ObsoleteSdkInt` + 只保留手机 ABI 触发的 `ChromeOsAbiSupport`）；release APK `60,541,838` 字节 SHA-256 `c3f3141900f6d7d73d2f4dbce75545d887f55aa01e27d4b4689af13ea7939f2a`，debug APK `67,687,321` 字节 SHA-256 `ab0edd96161486913e09b589e0b5539c1faaa51f2f2541e8814d56b2ef3f121c`；已校验 versionCode/versionName、ABI 原生库与模型分卷、v2 签名。
+- **未做真机验收**：悬浮球在荣耀真机上的实际触摸/拖动、快捷单击跳转实时页、不同状态动画切换与视觉观感仍需真机确认。
+
 ## [Android v1.8.3] — 2026-12-21
 
 ### 新增 / 内置离线中文语音（Vosk），解决国产 ROM 系统语音错误码 8/11

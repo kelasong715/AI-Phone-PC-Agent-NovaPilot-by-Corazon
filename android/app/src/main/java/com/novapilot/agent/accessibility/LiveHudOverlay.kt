@@ -5,70 +5,61 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
 import com.novapilot.agent.core.AnnotationShape
 import com.novapilot.agent.core.LiveAnnotation
+import com.novapilot.agent.core.LiveOrbMotion
 import com.novapilot.agent.core.LivePhase
 import com.novapilot.agent.core.LiveUiState
+import com.novapilot.agent.core.LiveVisualMode
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * 实时互动悬浮层：
- * 1) 顶部状态 HUD（可拖动）：呼吸状态灯、实时标题、语音识别中的临时文字、当前步骤、延迟、开麦/静音、暂停/继续、停止；
- *    遇到敏感确认时展开「允许 / 拒绝」。
+ * 实时互动悬浮层（v1.8.4 星轨悬浮球）：
+ * 1) 左上角只有一颗 64dp 的透明悬浮球（星球 + 3 条星轨，无任何对话框/胶囊背景/文字/按钮）：
+ *    - 倾听（接收语音）：不旋转，整颗星球与星轨做呼吸式放大/缩小；播报转紫、呼吸略快；
+ *    - 思考/干活（连接、思考、执行）：星轨各自以不同速度、相反方向旋转；
+ *    - 暂停：灰蓝静止；出错/待确认：红橙或琥珀色脉冲；
+ *    - 单指拖动可移动位置，单击打开 App 的实时页面（控制按钮在通知栏与实时页内）。
  * 2) 全屏透明标注层（不拦截触摸）：绘制 AI 通过 annotate 动作发来的圆圈/方框/箭头/标点及文字。
  * 使用 TYPE_ACCESSIBILITY_OVERLAY，无需普通悬浮窗权限。
  */
-@SuppressLint("ClickableViewAccessibility", "SetTextI18n")
+@SuppressLint("ClickableViewAccessibility")
+private const val STAR_ORB_RADIUS_RATIO = 0.175f
+
 class LiveHudOverlay(
     private val service: AccessibilityService,
     private val callbacks: Callbacks
 ) {
     interface Callbacks {
-        fun onStop()
-        fun onToggleMic()
-        fun onTogglePause()
-        fun onConfirm(allow: Boolean)
+        fun onOpenLive()
     }
 
     private val wm: WindowManager = service.getSystemService(WindowManager::class.java)
     private val density = service.resources.displayMetrics.density
-    private val screenWidth = service.resources.displayMetrics.widthPixels
 
-    private val pulseDot = LivePulseDotView(service)
-    private val titleView = TextView(service)
-    private val subtitleView = TextView(service)
-    private val metaView = TextView(service)
-    private val micButton = TextView(service)
-    private val pauseButton = TextView(service)
-    private val stopButton = TextView(service)
-    private val confirmLabel = TextView(service)
-    private val allowButton = TextView(service)
-    private val rejectButton = TextView(service)
-    private val confirmRow = LinearLayout(service)
-
-    private val dragArea = LinearLayout(service)
-    private val root = LinearLayout(service)
+    private val starOrb = StarOrbHudView(service)
     private val annotationCanvas = AnnotationCanvasView(service)
+
+    private val orbSize = dp(64)
 
     private val hudParams = WindowManager.LayoutParams().apply {
         type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -76,10 +67,11 @@ class LiveHudOverlay(
         flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        width = min(screenWidth - dp(24), dp(372)).coerceAtLeast(dp(260))
-        height = WindowManager.LayoutParams.WRAP_CONTENT
-        y = dp(10)
+        gravity = Gravity.TOP or Gravity.START
+        width = orbSize
+        height = orbSize
+        x = dp(8)
+        y = dp(40)
     }
 
     private val annotationParams = WindowManager.LayoutParams().apply {
@@ -98,10 +90,6 @@ class LiveHudOverlay(
     private var hudAdded = false
     private var annotationAdded = false
 
-    init {
-        buildViews()
-    }
-
     fun render(state: LiveUiState) {
         if (!state.active) {
             hideHud()
@@ -109,49 +97,7 @@ class LiveHudOverlay(
             return
         }
         showHud()
-        pulseDot.setPhase(state.phase, state.speaking)
-        titleView.text = state.overlayTitle
-        titleView.setTextColor(
-            when (state.phase) {
-                LivePhase.ERROR -> Color.parseColor("#FF8A8A")
-                LivePhase.PAUSED -> Color.parseColor("#FFD27A")
-                else -> Color.parseColor("#F4FBFF")
-            }
-        )
-        val sub = when {
-            state.lastPartial.isNotBlank() -> "听到：${state.lastPartial}"
-            state.lastInstruction.isNotBlank() -> "指令：${state.lastInstruction}"
-            else -> state.statusText
-        }
-        subtitleView.text = sub.take(96)
-        subtitleView.visibility = if (sub.isBlank()) View.GONE else View.VISIBLE
-        metaView.text = buildMeta(state)
-
-        val micLive = state.micEnabled && !state.micMuted
-        micButton.text = when {
-            !state.micEnabled -> "开麦"
-            state.micMuted -> "开麦"
-            !state.micListening && !state.speaking -> "重连"
-            else -> "静音"
-        }
-        micButton.setTextColor(
-            when {
-                micLive && state.micListening -> Color.parseColor("#5FE8FF")
-                micLive && !state.speaking -> Color.parseColor("#FFD27A")
-                else -> Color.parseColor("#9FB2CC")
-            }
-        )
-        pauseButton.text = if (state.paused) "继续" else "暂停"
-        pauseButton.visibility = if (state.phase == LivePhase.ERROR) View.GONE else View.VISIBLE
-
-        val pending = state.pendingConfirmation
-        if (pending != null) {
-            confirmRow.visibility = View.VISIBLE
-            confirmLabel.text = "需要确认：${pending.actionSummary.take(42)}"
-        } else {
-            confirmRow.visibility = View.GONE
-        }
-
+        starOrb.setOrbMode(resolveMode(state))
         if (state.annotations.isNotEmpty()) {
             showAnnotations()
             annotationCanvas.setAnnotations(state.annotations)
@@ -160,169 +106,31 @@ class LiveHudOverlay(
         }
     }
 
-    private fun buildMeta(state: LiveUiState): String {
-        val parts = ArrayList<String>(3)
-        parts.add(
-            when (state.visualMode) {
-                com.novapilot.agent.core.LiveVisualMode.LISTENING -> if (state.speaking) "播报" else "倾听"
-                com.novapilot.agent.core.LiveVisualMode.WORKING -> "干活"
-                com.novapilot.agent.core.LiveVisualMode.PAUSED -> "暂停"
-                com.novapilot.agent.core.LiveVisualMode.ERROR -> "需处理"
-                com.novapilot.agent.core.LiveVisualMode.IDLE -> "待机"
-            }
-        )
-        if (state.currentStep > 0) parts.add("第 ${state.currentStep} 步")
-        if (state.lastLatencyMs > 0) parts.add("${state.lastLatencyMs}ms")
-        if (state.visualMode == com.novapilot.agent.core.LiveVisualMode.LISTENING &&
-            state.micEnabled && !state.micMuted && !state.micListening && !state.speaking
-        ) {
-            parts.add("语音重连中")
-        }
-        return parts.joinToString(" · ")
-    }
-
-    private fun buildViews() {
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(16).toFloat()
-            setColor(Color.parseColor("#F2121C31"))
-            setStroke(dp(1), Color.parseColor("#555FE8FF"))
-        }
-        root.orientation = LinearLayout.VERTICAL
-        root.background = bg
-        root.setPadding(dp(12), dp(10), dp(10), dp(10))
-        root.elevation = dp(10).toFloat()
-
-        dragArea.orientation = LinearLayout.HORIZONTAL
-        dragArea.gravity = Gravity.CENTER_VERTICAL
-        dragArea.setPadding(0, 0, 0, 0)
-        dragArea.addView(pulseDot, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(7) })
-
-        val textColumn = LinearLayout(service).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        titleView.setTextColor(Color.parseColor("#F4FBFF"))
-        titleView.textSize = 13.5f
-        titleView.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        titleView.maxLines = 1
-        titleView.ellipsize = TextUtils.TruncateAt.END
-        subtitleView.setTextColor(Color.parseColor("#B9C9E2"))
-        subtitleView.textSize = 11f
-        subtitleView.maxLines = 1
-        subtitleView.ellipsize = TextUtils.TruncateAt.END
-        subtitleView.setPadding(0, dp(2), 0, 0)
-        textColumn.addView(titleView)
-        textColumn.addView(subtitleView)
-        dragArea.addView(textColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        metaView.setTextColor(Color.parseColor("#7F96B8"))
-        metaView.textSize = 10f
-        metaView.maxLines = 1
-        metaView.setPadding(dp(6), 0, dp(2), 0)
-        dragArea.addView(metaView)
-        root.addView(dragArea, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        val actions = LinearLayout(service).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(7), 0, 0)
-        }
-        stylePillButton(micButton, "#1C2A42")
-        stylePillButton(pauseButton, "#1C2A42")
-        stylePillButton(stopButton, "#3B1B24", "#FF9AA5")
-        stopButton.text = "停止"
-        micButton.setOnClickListener { callbacks.onToggleMic() }
-        pauseButton.setOnClickListener { callbacks.onTogglePause() }
-        stopButton.setOnClickListener { callbacks.onStop() }
-        actions.addView(micButton)
-        actions.addView(pauseButton)
-        actions.addView(stopButton)
-        root.addView(actions, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        confirmRow.orientation = LinearLayout.HORIZONTAL
-        confirmRow.gravity = Gravity.CENTER_VERTICAL
-        confirmRow.setPadding(0, dp(8), 0, 0)
-        confirmRow.visibility = View.GONE
-        confirmLabel.setTextColor(Color.parseColor("#FFD27A"))
-        confirmLabel.textSize = 11.5f
-        confirmLabel.maxLines = 2
-        confirmLabel.ellipsize = TextUtils.TruncateAt.END
-        confirmRow.addView(confirmLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        stylePillButton(allowButton, "#123B44", "#5FE8FF")
-        stylePillButton(rejectButton, "#3B1B24", "#FF9AA5")
-        allowButton.text = "允许"
-        rejectButton.text = "拒绝"
-        allowButton.setOnClickListener { callbacks.onConfirm(true) }
-        rejectButton.setOnClickListener { callbacks.onConfirm(false) }
-        confirmRow.addView(allowButton)
-        confirmRow.addView(rejectButton)
-        root.addView(confirmRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        // 拖动只绑定在顶部标题区域，避免拦截按钮点击
-        dragArea.setOnTouchListener(object : View.OnTouchListener {
-            private var startRawX = 0f
-            private var startRawY = 0f
-            private var startX = 0
-            private var startY = 0
-
-            override fun onTouch(v: View, event: MotionEvent): Boolean {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        startRawX = event.rawX
-                        startRawY = event.rawY
-                        startX = hudParams.x
-                        startY = hudParams.y
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.rawX - startRawX).toInt()
-                        val dy = (event.rawY - startRawY).toInt()
-                        val maxY = service.resources.displayMetrics.heightPixels - dp(120)
-                        hudParams.x = (startX + dx).coerceIn(-screenWidth / 2, screenWidth / 2)
-                        hudParams.y = (startY + dy).coerceIn(0, maxY.coerceAtLeast(dp(60)))
-                        if (hudAdded) runCatching { wm.updateViewLayout(root, hudParams) }
-                        return true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
-                }
-                return false
-            }
-        })
-    }
-
-    private fun stylePillButton(view: TextView, bgColor: String, textColor: String = "#EAF3FF") {
-        view.textSize = 11.5f
-        view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        view.setTextColor(Color.parseColor(textColor))
-        view.gravity = Gravity.CENTER
-        view.setPadding(dp(10), dp(5), dp(10), dp(5))
-        val drawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(Color.parseColor(bgColor))
-            setStroke(dp(1), Color.parseColor("#334F7FA8"))
-        }
-        view.background = drawable
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { marginEnd = dp(6) }
-        view.layoutParams = lp
+    private fun resolveMode(state: LiveUiState): OrbMode = when {
+        state.pendingConfirmation != null && !state.paused && state.phase != LivePhase.ERROR -> OrbMode.CONFIRM
+        state.paused || state.phase == LivePhase.PAUSED -> OrbMode.PAUSED
+        state.phase == LivePhase.ERROR -> OrbMode.ERROR
+        state.phase == LivePhase.LISTENING && state.speaking -> OrbMode.SPEAKING
+        state.phase == LivePhase.LISTENING || state.phase == LivePhase.IDLE -> OrbMode.LISTENING
+        else -> OrbMode.WORKING
     }
 
     private fun showHud() {
         if (hudAdded) return
+        // 每次开始实时互动都回到左上角；用户拖动后只在本次会话内记住位置。
+        hudParams.x = dp(8)
+        hudParams.y = dp(40)
         runCatching {
-            wm.addView(root, hudParams)
+            wm.addView(starOrb, hudParams)
             hudAdded = true
         }.onFailure { hudAdded = false }
     }
 
     private fun hideHud() {
         if (!hudAdded) return
-        runCatching { wm.removeView(root) }
+        runCatching { wm.removeView(starOrb) }
         hudAdded = false
-        pulseDot.setPhase(LivePhase.IDLE)
+        starOrb.setOrbMode(OrbMode.IDLE)
     }
 
     private fun showAnnotations() {
@@ -347,253 +155,336 @@ class LiveHudOverlay(
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
-/**
-     * 悬浮条左侧 Skydive 云朵状态灯（v1.8.2）：
-     * - 倾听：8 瓣浅蓝云朵呼吸式微缩放（播报转紫）；
-     * - 干活：整朵云持续旋转；
-     * - 待机/暂停/出错：各自配色与符号。
+    private enum class OrbMode { IDLE, LISTENING, SPEAKING, WORKING, PAUSED, ERROR, CONFIRM }
+
+    private data class OrbPalette(
+        val light: Int,
+        val mid: Int,
+        val deep: Int,
+        val rim: Int,
+        val glow: Int,
+        val glowAlpha: Int,
+        val ring: Int,
+        val ringAlpha: Int,
+        val satellite: Int,
+        val glyph: Int
+    )
+
+    private fun orbPalette(mode: OrbMode): OrbPalette = when (mode) {
+        OrbMode.LISTENING -> OrbPalette(
+            light = 0xFFDDFBFF.toInt(), mid = 0xFF57D2FF.toInt(), deep = 0xFF1F4CE0.toInt(),
+            rim = 0xFFE9FDFF.toInt(), glow = 0xFF5FE8FF.toInt(), glowAlpha = 96,
+            ring = 0xFF7FEFFF.toInt(), ringAlpha = 155, satellite = 0xFFF2FFFF.toInt(), glyph = 0xFF08204D.toInt()
+        )
+        OrbMode.SPEAKING -> OrbPalette(
+            light = 0xFFF3E9FF.toInt(), mid = 0xFFB39BFF.toInt(), deep = 0xFF5241D8.toInt(),
+            rim = 0xFFF7F0FF.toInt(), glow = 0xFFB79CFF.toInt(), glowAlpha = 100,
+            ring = 0xFFC9B8FF.toInt(), ringAlpha = 165, satellite = 0xFFFAF5FF.toInt(), glyph = 0xFF1B0D52.toInt()
+        )
+        OrbMode.WORKING -> OrbPalette(
+            light = 0xFFDFFFFC.toInt(), mid = 0xFF5AE8FF.toInt(), deep = 0xFF2A45EE.toInt(),
+            rim = 0xFFE4FEFF.toInt(), glow = 0xFF4BEAFF.toInt(), glowAlpha = 112,
+            ring = 0xFF8CF5FF.toInt(), ringAlpha = 190, satellite = 0xFFFFFFFF.toInt(), glyph = 0xFF071A4E.toInt()
+        )
+        OrbMode.IDLE -> OrbPalette(
+            light = 0xFFEAF9FF.toInt(), mid = 0xFF7DD2FF.toInt(), deep = 0xFF4063DF.toInt(),
+            rim = 0xFFE8F8FF.toInt(), glow = 0xFF6FD8FF.toInt(), glowAlpha = 72,
+            ring = 0xFF9BDCFF.toInt(), ringAlpha = 125, satellite = 0xFFF0FBFF.toInt(), glyph = 0xFF0D1E4B.toInt()
+        )
+        OrbMode.PAUSED -> OrbPalette(
+            light = 0xFFF0F5FB.toInt(), mid = 0xFFB5C4D8.toInt(), deep = 0xFF61728D.toInt(),
+            rim = 0xFFE6EEF8.toInt(), glow = 0xFF9FB2CC.toInt(), glowAlpha = 44,
+            ring = 0xFFB6C4D8.toInt(), ringAlpha = 100, satellite = 0xFFE7EEF8.toInt(), glyph = 0xFF1B2A42.toInt()
+        )
+        OrbMode.ERROR -> OrbPalette(
+            light = 0xFFFFE4E6.toInt(), mid = 0xFFFF8D9B.toInt(), deep = 0xFFC93656.toInt(),
+            rim = 0xFFFFEFF0.toInt(), glow = 0xFFFF6F80.toInt(), glowAlpha = 104,
+            ring = 0xFFFF98A5.toInt(), ringAlpha = 160, satellite = 0xFFFFF3F4.toInt(), glyph = 0xFFFFFFFF.toInt()
+        )
+        OrbMode.CONFIRM -> OrbPalette(
+            light = 0xFFFFF6DE.toInt(), mid = 0xFFFFCB66.toInt(), deep = 0xFFD98918.toInt(),
+            rim = 0xFFFFF8E8.toInt(), glow = 0xFFFFBE4F.toInt(), glowAlpha = 96,
+            ring = 0xFFFFD587.toInt(), ringAlpha = 165, satellite = 0xFFFFFCF2.toInt(), glyph = 0xFF4A2A00.toInt()
+        )
+    }
+
+    /**
+     * 悬浮星轨球（64dp 透明窗口内自绘，无背景框、无文字、无按钮）：
+     * - 中心是一颗径向渐变星球（球体高光 + 亮边）；
+     * - 外圈 3 条不同倾角的椭圆星轨，每条星轨上各有一颗卫星光点；
+     * - 倾听/播报：星轨静止，整颗星球与星轨随呼吸放大缩小（播报偏紫、更快）；
+     * - 思考/干活：三条星轨以不同周期（2s / 3s / 4s）相反方向相对旋转；
+     * - 暂停/出错/待确认：灰蓝静止、红橙/琥珀脉冲，并在星球中心显示暂停条或感叹号。
      */
-    private class LivePulseDotView(context: Context) : View(context) {
+    private inner class StarOrbHudView(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
         }
-        private val blobPath = Path()
-        private val glyphPath = Path()
-        private val xs = FloatArray(BLOB_POINTS)
-        private val ys = FloatArray(BLOB_POINTS)
-        private var phase = LivePhase.IDLE
-        private var speaking = false
-        private var animating = false
-        private var gradListening: Shader? = null
-        private var gradSpeaking: Shader? = null
-        private var gradWorking: Shader? = null
-        private var gradIdle: Shader? = null
-        private var gradPaused: Shader? = null
-        private var gradError: Shader? = null
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val oval = RectF()
 
-        fun setPhase(phase: LivePhase, speaking: Boolean = false) {
-            if (this.phase == phase && this.speaking == speaking) return
-            this.phase = phase
-            this.speaking = speaking
-            animating = phase == LivePhase.LISTENING || phase == LivePhase.CONNECTING ||
-                phase == LivePhase.THINKING || phase == LivePhase.ACTING
+        private var mode = OrbMode.IDLE
+        private var animating = false
+        private var palette = orbPalette(OrbMode.IDLE)
+        private val coreShaders = HashMap<OrbMode, Shader>()
+        private val glowShaders = HashMap<OrbMode, Shader>()
+        private var sizedW = 0
+        private var sizedH = 0
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+        private var startRawX = 0f
+        private var startRawY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var downAt = 0L
+        private var dragging = false
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startRawX = event.rawX
+                    startRawY = event.rawY
+                    startX = hudParams.x
+                    startY = hudParams.y
+                    downAt = SystemClock.uptimeMillis()
+                    dragging = false
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - startRawX
+                    val dy = event.rawY - startRawY
+                    if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                        dragging = true
+                    }
+                    if (dragging) {
+                        val metrics = service.resources.displayMetrics
+                        val maxX = (metrics.widthPixels - orbSize).coerceAtLeast(0)
+                        val maxY = (metrics.heightPixels - orbSize).coerceAtLeast(0)
+                        hudParams.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                        hudParams.y = (startY + dy.toInt()).coerceIn(0, maxY)
+                        if (hudAdded) runCatching { wm.updateViewLayout(this@StarOrbHudView, hudParams) }
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!dragging) {
+                        if (SystemClock.uptimeMillis() - downAt < 420L) performClick()
+                    }
+                    dragging = false
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            callbacks.onOpenLive()
+            return true
+        }
+
+        fun setOrbMode(newMode: OrbMode) {
+            if (mode == newMode) return
+            mode = newMode
+            palette = orbPalette(newMode)
+            animating = newMode != OrbMode.IDLE && newMode != OrbMode.PAUSED
+            contentDescription = when (newMode) {
+                OrbMode.LISTENING -> "星控实时悬浮球：正在接收语音"
+                OrbMode.SPEAKING -> "星控实时悬浮球：正在播报"
+                OrbMode.WORKING -> "星控实时悬浮球：正在思考"
+                OrbMode.PAUSED -> "星控实时悬浮球：已暂停"
+                OrbMode.ERROR -> "星控实时悬浮球：出错"
+                OrbMode.CONFIRM -> "星控实时悬浮球：等待确认，点击打开实时页面"
+                OrbMode.IDLE -> "星控实时悬浮球"
+            }
             invalidate()
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
+            sizedW = w
+            sizedH = h
+            coreShaders.clear()
+            glowShaders.clear()
             val cx = w / 2f
             val cy = h / 2f
-            val r = min(w, h) * 0.40f
-            fun gradient(top: Int, bottom: Int): Shader =
-                LinearGradient(cx - r, cy - r, cx + r, cy + r, top, bottom, Shader.TileMode.CLAMP)
-            gradListening = gradient(0xFFA9F0FF.toInt(), 0xFF3F73F4.toInt())
-            gradSpeaking = gradient(0xFFD3C1FF.toInt(), 0xFF6F72F5.toInt())
-            gradWorking = gradient(0xFF8CF5FF.toInt(), 0xFF4A5CF4.toInt())
-            gradIdle = gradient(0xFFADE4FF.toInt(), 0xFF5D7FE8.toInt())
-            gradPaused = gradient(0xFFC5D2E2.toInt(), 0xFF73839B.toInt())
-            gradError = gradient(0xFFFFB8C0.toInt(), 0xFFD94D68.toInt())
+            val orbR = min(w, h) * STAR_ORB_RADIUS_RATIO
+            for (m in OrbMode.values()) {
+                val p = orbPalette(m)
+                coreShaders[m] = RadialGradient(
+                    cx - orbR * 0.34f,
+                    cy - orbR * 0.38f,
+                    orbR * 1.75f,
+                    intArrayOf(p.light, p.mid, p.deep),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                val alpha = (p.glowAlpha.coerceIn(0, 255) shl 24) or (p.glow and 0x00FFFFFF)
+                glowShaders[m] = RadialGradient(
+                    cx, cy, min(w, h) * 0.45f,
+                    intArrayOf(alpha, p.glow and 0x00FFFFFF),
+                    floatArrayOf(0.22f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val cx = width / 2f
-            val cy = height / 2f
-            val s = min(width, height).toFloat()
-            if (s <= 0f) return
-            val t = (SystemClock.uptimeMillis() % 60_000L) / 1000f
-            val mode = when {
-                phase == LivePhase.PAUSED -> Mode.PAUSED
-                phase == LivePhase.ERROR -> Mode.ERROR
-                phase == LivePhase.CONNECTING || phase == LivePhase.THINKING || phase == LivePhase.ACTING -> Mode.WORKING
-                phase == LivePhase.IDLE -> Mode.IDLE
-                else -> Mode.LISTENING
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val s = min(w, h)
+            if (s <= 0f || sizedW != width || sizedH != height) return
+            val cx = w / 2f
+            val cy = h / 2f
+            val now = SystemClock.uptimeMillis()
+            val visualMode = when (mode) {
+                OrbMode.LISTENING -> LiveVisualMode.LISTENING
+                OrbMode.SPEAKING -> LiveVisualMode.LISTENING
+                OrbMode.WORKING -> LiveVisualMode.WORKING
+                OrbMode.PAUSED -> LiveVisualMode.PAUSED
+                OrbMode.ERROR -> LiveVisualMode.ERROR
+                OrbMode.CONFIRM -> LiveVisualMode.IDLE
+                OrbMode.IDLE -> LiveVisualMode.IDLE
             }
-            val period = when (mode) {
-                Mode.LISTENING -> if (speaking) 1.15f else 1.5f
-                Mode.WORKING -> 1.5f
-                Mode.IDLE -> 2.6f
-                Mode.PAUSED -> 2.6f
-                Mode.ERROR -> 1.8f
+            val effectiveMode = if (mode == OrbMode.CONFIRM) LiveVisualMode.ERROR else visualMode
+            val speaking = mode == OrbMode.SPEAKING
+            val periodMs = if (mode == OrbMode.CONFIRM) {
+                900
+            } else {
+                LiveOrbMotion.breathPeriodMs(effectiveMode, speaking)
             }
-            val breath = ((sin(t / period * Math.PI * 2.0).toFloat()) + 1f) / 2f
-            val scale = when (mode) {
-                Mode.LISTENING -> if (speaking) 0.90f + 0.075f * breath else 0.90f + 0.065f * breath
-                Mode.WORKING -> 0.93f + 0.025f * breath
-                Mode.IDLE -> 0.94f + 0.02f * breath
-                Mode.PAUSED -> 0.88f
-                Mode.ERROR -> 0.90f + 0.02f * breath
+            val breath = ((sin(now.toDouble() / periodMs * Math.PI * 2.0) + 1.0) / 2.0).toFloat()
+            val motionScale = LiveOrbMotion.scaleFor(effectiveMode, breath, speaking)
+            // 悬浮球很小，把呼吸幅度放大 1.8 倍让“放大/缩小”一眼可见；思考时只保留极轻呼吸，主要靠星轨旋转表达。
+            val gain = when (mode) {
+                OrbMode.LISTENING -> 1.9f
+                OrbMode.SPEAKING -> 1.8f
+                OrbMode.WORKING -> 1.25f
+                OrbMode.CONFIRM -> 1.4f
+                OrbMode.ERROR -> 1.2f
+                else -> 1.0f
             }
-            val rotDeg = if (mode == Mode.WORKING) (t * 360f / 2.4f) % 360f else 0f
-            val rotRad = Math.toRadians(rotDeg.toDouble()).toFloat()
-            val r = s * 0.38f * scale
+            val scale = 1f + (motionScale - 1f) * gain
 
-            val glow: Int
-            val glyph: Int
+            canvas.save()
+            canvas.scale(scale, scale, cx, cy)
+
+            // 1) 柔光外晕
+            glowPaint.shader = glowShaders[mode]
+            canvas.drawCircle(cx, cy, s * 0.45f, glowPaint)
+            glowPaint.shader = null
+
+            // 2) 三条星轨（不同倾角、不同长短轴；思考时各自相对旋转）
+            val ringMajor = floatArrayOf(0.405f, 0.360f, 0.305f)
+            val ringMinor = floatArrayOf(0.135f, 0.112f, 0.092f)
+            val baseTilt = floatArrayOf(-24f, 42f, 84f)
+            for (index in 0 until 3) {
+                val spin = LiveOrbMotion.ringRotationDegrees(visualMode, now, index)
+                val angle = baseTilt[index] + spin
+                val a = s * ringMajor[index]
+                val b = s * ringMinor[index]
+                canvas.save()
+                canvas.rotate(angle, cx, cy)
+
+                ringPaint.color = palette.ring
+                ringPaint.alpha = when (mode) {
+                    OrbMode.WORKING -> palette.ringAlpha
+                    OrbMode.LISTENING, OrbMode.SPEAKING -> (palette.ringAlpha * (0.72f + 0.28f * breath)).toInt()
+                    OrbMode.IDLE -> (palette.ringAlpha * 0.8f).toInt()
+                    else -> palette.ringAlpha
+                }.coerceIn(0, 255)
+                ringPaint.strokeWidth = max(1.05f * density, s * (if (index == 0) 0.026f else 0.020f))
+                oval.set(cx - a, cy - b, cx + a, cy + b)
+                canvas.drawOval(oval, ringPaint)
+
+                // 星轨上的卫星光点（贴在本轨最外侧点，随轨道一起转）
+                val dotX = cx + a * 0.96f
+                val dotY = cy
+                val dotR = s * (if (index == 0) 0.035f else if (index == 1) 0.029f else 0.025f)
+                dotPaint.color = palette.glow
+                dotPaint.alpha = 95
+                canvas.drawCircle(dotX, dotY, dotR * 2.1f, dotPaint)
+                dotPaint.color = palette.satellite
+                dotPaint.alpha = when (mode) {
+                    OrbMode.PAUSED -> 150
+                    OrbMode.LISTENING, OrbMode.SPEAKING -> (190 + 60 * breath).toInt().coerceAtMost(255)
+                    else -> 255
+                }
+                canvas.drawCircle(dotX, dotY, dotR, dotPaint)
+
+                // 第二颗更小的尾迹光点（强调旋转方向）
+                val tailAngle = -0.34f
+                val tailX = cx + a * cos(tailAngle.toDouble()).toFloat()
+                val tailY = cy + b * sin(tailAngle.toDouble()).toFloat()
+                dotPaint.color = palette.ring
+                dotPaint.alpha = if (mode == OrbMode.WORKING) 150 else 85
+                canvas.drawCircle(tailX, tailY, dotR * 0.48f, dotPaint)
+
+                canvas.restore()
+            }
+
+            // 3) 中心星球（球体径向渐变 + 亮边 + 左上方高光）
+            val orbR = s * STAR_ORB_RADIUS_RATIO
+            corePaint.shader = coreShaders[mode]
+            corePaint.alpha = 255
+            canvas.drawCircle(cx, cy, orbR, corePaint)
+            corePaint.shader = null
+
+            ringPaint.color = palette.rim
+            ringPaint.alpha = 220
+            ringPaint.strokeWidth = max(1.25f * density, orbR * 0.11f)
+            canvas.drawCircle(cx, cy, orbR, ringPaint)
+
+            dotPaint.color = Color.WHITE
+            dotPaint.alpha = if (mode == OrbMode.PAUSED) 120 else 175
+            canvas.drawCircle(cx - orbR * 0.34f, cy - orbR * 0.38f, orbR * 0.17f, dotPaint)
+
+            // 4) 中心符号：暂停 / 出错 / 待确认
             when (mode) {
-                Mode.LISTENING -> if (speaking) {
-                    glow = 0xFFB79CFF.toInt()
-                    glyph = 0xFF140B45.toInt()
-                } else {
-                    glow = 0xFF5FE8FF.toInt()
-                    glyph = 0xFF0D0D45.toInt()
-                }
-                Mode.WORKING -> {
-                    glow = 0xFF4BEAFF.toInt()
-                    glyph = 0xFF0A0B42.toInt()
-                }
-                Mode.IDLE -> {
-                    glow = 0xFF6FD8FF.toInt()
-                    glyph = 0xFF121444.toInt()
-                }
-                Mode.PAUSED -> {
-                    glow = 0xFF9FB2CC.toInt()
-                    glyph = 0xFF111A2C.toInt()
-                }
-                Mode.ERROR -> {
-                    glow = 0xFFFF7A86.toInt()
-                    glyph = 0xFFFFFFFF.toInt()
-                }
+                OrbMode.PAUSED -> drawPause(canvas, cx, cy, orbR)
+                OrbMode.ERROR, OrbMode.CONFIRM -> drawExclamation(canvas, cx, cy, orbR)
+                else -> Unit
             }
 
-            // 外光晕 + 主云朵
-            buildBlob(cx, cy, r * (1.12f + 0.02f * breath), rotRad * 0.45f)
-            fillPaint.shader = null
-            fillPaint.color = glow
-            fillPaint.alpha = when (mode) {
-                Mode.WORKING -> 92
-                Mode.PAUSED -> 34
-                else -> 62
-            }
-            canvas.drawPath(blobPath, fillPaint)
-
-            buildBlob(cx, cy, r, rotRad)
-            fillPaint.shader = when (mode) {
-                Mode.LISTENING -> if (speaking) gradSpeaking else gradListening
-                Mode.WORKING -> gradWorking
-                Mode.IDLE -> gradIdle
-                Mode.PAUSED -> gradPaused
-                Mode.ERROR -> gradError
-            }
-            fillPaint.alpha = 255
-            canvas.drawPath(blobPath, fillPaint)
-            fillPaint.shader = null
-
-            // 双层高光描边
-            strokePaint.shader = null
-            strokePaint.color = Color.WHITE
-            strokePaint.alpha = 225
-            strokePaint.strokeWidth = max(1.3f * density, r * 0.11f)
-            canvas.drawPath(blobPath, strokePaint)
-            buildBlob(cx, cy, r * 0.88f, rotRad)
-            strokePaint.alpha = 120
-            strokePaint.strokeWidth = 0.9f * density
-            canvas.drawPath(blobPath, strokePaint)
-            strokePaint.alpha = 255
-
-            // 中心符号：播放 / 暂停 / 警示
-            when (mode) {
-                Mode.PAUSED -> drawPause(canvas, cx, cy, r, glyph)
-                Mode.ERROR -> drawError(canvas, cx, cy, r, glyph)
-                else -> drawPlay(
-                    canvas, cx, cy, r, rotRad, glyph,
-                    if (speaking) 1f + 0.04f * breath else 1f
-                )
-            }
+            canvas.restore()
             if (animating) postInvalidateOnAnimation()
         }
 
-        private fun drawPlay(
-            canvas: Canvas,
-            cx: Float,
-            cy: Float,
-            r: Float,
-            rotationRad: Float,
-            color: Int,
-            scale: Float
-        ) {
-            val ax = -0.24f * r * scale
-            val bx = 0.42f * r * scale
-            val halfH = 0.35f * r * scale
-            val ca = cos(rotationRad.toDouble()).toFloat()
-            val sa = sin(rotationRad.toDouble()).toFloat()
-            fun rx(localX: Float, localY: Float) = cx + localX * ca - localY * sa
-            fun ry(localX: Float, localY: Float) = cy + localX * sa + localY * ca
-            glyphPath.reset()
-            glyphPath.moveTo(rx(ax, -halfH), ry(ax, -halfH))
-            glyphPath.lineTo(rx(ax, halfH), ry(ax, halfH))
-            glyphPath.lineTo(rx(bx, 0f), ry(bx, 0f))
-            glyphPath.close()
-            fillPaint.shader = null
-            fillPaint.color = color
-            fillPaint.alpha = 255
-            strokePaint.color = color
-            strokePaint.alpha = 255
-            strokePaint.strokeWidth = r * 0.17f
-            canvas.drawPath(glyphPath, strokePaint)
-            canvas.drawPath(glyphPath, fillPaint)
-        }
-
-        private fun drawPause(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-            fillPaint.shader = null
-            fillPaint.color = color
-            fillPaint.alpha = 255
-            val barW = r * 0.18f
-            val barH = r * 0.58f
-            val offset = r * 0.23f
+        private fun drawPause(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            glyphPaint.color = palette.glyph
+            glyphPaint.alpha = 255
+            val barW = r * 0.20f
+            val barH = r * 0.64f
+            val offset = r * 0.25f
             for (sign in listOf(-1f, 1f)) {
                 val left = cx + sign * offset - barW / 2f
                 canvas.drawRoundRect(
                     left, cy - barH / 2f, left + barW, cy + barH / 2f,
-                    barW / 2f, barW / 2f, fillPaint
+                    barW / 2f, barW / 2f, glyphPaint
                 )
             }
         }
 
-        private fun drawError(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-            fillPaint.shader = null
-            fillPaint.color = color
-            fillPaint.alpha = 255
-            val barW = r * 0.18f
+        private fun drawExclamation(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            glyphPaint.color = palette.glyph
+            glyphPaint.alpha = 255
+            val barW = r * 0.21f
             canvas.drawRoundRect(
-                cx - barW / 2f, cy - r * 0.36f, cx + barW / 2f, cy + r * 0.10f,
-                barW / 2f, barW / 2f, fillPaint
+                cx - barW / 2f, cy - r * 0.42f, cx + barW / 2f, cy + r * 0.12f,
+                barW / 2f, barW / 2f, glyphPaint
             )
-            canvas.drawCircle(cx, cy + r * 0.29f, r * 0.105f, fillPaint)
+            canvas.drawCircle(cx, cy + r * 0.34f, r * 0.12f, glyphPaint)
         }
 
-        private fun buildBlob(cx: Float, cy: Float, radius: Float, rotationRad: Float) {
-            for (index in 0 until BLOB_POINTS) {
-                val angle = index.toFloat() / BLOB_POINTS * (2.0 * Math.PI).toFloat()
-                val lobe = cos((8.0 * angle).toDouble()).toFloat()
-                val secondary = cos((4.0 * angle).toDouble()).toFloat()
-                val localRadius = radius * (0.88f + 0.10f * lobe + 0.018f * secondary)
-                val rotated = angle + rotationRad
-                xs[index] = cx + cos(rotated.toDouble()).toFloat() * localRadius
-                ys[index] = cy + sin(rotated.toDouble()).toFloat() * localRadius
-            }
-            blobPath.reset()
-            val last = BLOB_POINTS - 1
-            blobPath.moveTo((xs[last] + xs[0]) / 2f, (ys[last] + ys[0]) / 2f)
-            for (index in 0 until BLOB_POINTS) {
-                val next = (index + 1) % BLOB_POINTS
-                blobPath.quadTo(
-                    xs[index], ys[index],
-                    (xs[index] + xs[next]) / 2f, (ys[index] + ys[next]) / 2f
-                )
-            }
-            blobPath.close()
-        }
-
-        private enum class Mode { LISTENING, WORKING, IDLE, PAUSED, ERROR }
-
-        private companion object {
-            const val BLOB_POINTS = 48
-        }
     }
 
     private class AnnotationCanvasView(context: Context) : View(context) {
@@ -705,7 +596,7 @@ class LiveHudOverlay(
                     val dx = x2 - x1
                     val dy = y2 - y1
                     val angle = atan2(dy, dx)
-                    val length = max(1f, kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat())
+                    val length = max(1f, hypot(dx.toDouble(), dy.toDouble()).toFloat())
                     val startX = x1
                     val startY = y1
                     val endX = startX + (dx / length) * (length * scale)

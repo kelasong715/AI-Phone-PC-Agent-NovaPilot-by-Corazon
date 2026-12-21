@@ -646,7 +646,7 @@ class LiveController(
                     )
                 }
                 addLog(LiveSpeaker.SYSTEM, "需要你确认：${request.actionSummary}", request.riskReason)
-                speak("需要你确认：${request.actionSummary.take(24)}。请在悬浮条或页面上允许或拒绝。")
+                speak("需要你确认：${request.actionSummary.take(24)}。请点左上角悬浮球打开实时页面允许或拒绝（通知栏也可操作）。")
                 return try {
                     val allowed = deferred.await()
                     addLog(LiveSpeaker.SYSTEM, if (allowed) "你已允许该操作" else "你已拒绝该操作")

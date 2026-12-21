@@ -66,20 +66,17 @@ class NovaAccessibilityService : AccessibilityService() {
             val newLiveOverlay = LiveHudOverlay(
                 this,
                 object : LiveHudOverlay.Callbacks {
-                    override fun onStop() {
-                        AppGraph.controllerOrNull()?.stopLive("你已从实时悬浮条停止实时互动。")
-                    }
-
-                    override fun onToggleMic() {
-                        AppGraph.controllerOrNull()?.toggleLiveMic()
-                    }
-
-                    override fun onTogglePause() {
-                        AppGraph.controllerOrNull()?.pauseOrResumeLive()
-                    }
-
-                    override fun onConfirm(allow: Boolean) {
-                        AppGraph.controllerOrNull()?.resolveLiveConfirmation(allow)
+                    override fun onOpenLive() {
+                        // 悬浮球只负责展示状态；单击打开实时页（控制按钮在实时页与通知栏）
+                        val intent = Intent(this@NovaAccessibilityService, com.novapilot.agent.MainActivity::class.java).apply {
+                            addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                            )
+                            putExtra("com.novapilot.agent.extra.OPEN_LIVE", true)
+                        }
+                        runCatching { startActivity(intent) }
                     }
                 }
             )

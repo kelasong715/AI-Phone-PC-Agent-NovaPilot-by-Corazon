@@ -18,7 +18,7 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 
 > 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
 >
-> 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写并与 Android 对齐；**Android v1.8.3** 在 Skydive 风格「实时互动」基础上把语音识别默认切到**内置离线中文（Vosk 中文小模型）**，不再依赖系统语音服务，解决荣耀/华为等国产 ROM 上 `SpeechRecognizer` 报错误码 8/11、语音“听不进去”的问题，同时保留系统语音作为可选兼容引擎。主界面与 HUD 状态灯为 8 瓣浅蓝渐变云朵核心：**倾听时呼吸式微放大/微缩小，干活时整朵云持续旋转**。实时互动只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 27 个测试类 / 275 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
+> 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写并与 Android 对齐；**Android v1.8.4** 把「实时互动」的悬浮 UI 从对话框式胶囊面板重做为**左上角 64dp 透明「星球 + 三条星轨」小球**——倾听/接收语音时星轨静止、整颗星轨球呼吸式放大缩小，思考/干活时三条星轨以 2s / 3s / 4s 周期相反方向相对旋转；不再有文字/按钮/背景框遮挡视野，可拖动、单击打开实时页。v1.8.3 的内置离线中文语音（Vosk 中文小模型）继续作为默认引擎，不依赖系统语音服务，解决荣耀/华为等国产 ROM 上 `SpeechRecognizer` 报错误码 8/11、语音“听不进去”的问题，同时保留系统语音作为可选兼容引擎。实时互动只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 28 个测试类 / 278 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
 
@@ -32,14 +32,16 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 - **个人资源库**：保存常用提示词、资料、参考图与工作流模板，在对话中用 `@` 或名字引用。
 - **模型与 API 灵活管理**：官方 DeepSeek 预填 DeepSeek 官方接口与模型；支持最多 6 套配置自定义备注、一键切换、扫描 `/models` 选择模型；支持用量与费用估算。
 - **安全确认**：删除文件、支付、发送消息等敏感动作按策略确认；每个任务可随时停止或暂停补充指令。
-- **实时互动（Android v1.8.3，Skydive 云朵核心 + 内置离线中文语音）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key）。主界面与 HUD 状态灯为 8 瓣浅蓝渐变云朵 + 深蓝播放核心：**倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行时整朵云持续旋转**。v1.8.3 起语音**默认使用内置离线中文（Vosk small-cn 0.22）**，16kHz 持续流式识别并自动断句，不依赖系统语音服务（荣耀/华为等没有 Google 语音服务的手机也能用，首次加载解压约 68MB 模型）；设置页可切回系统语音（带识别器自动重建、三段看门狗与麦克风前台服务类型）。思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
+- **实时互动（Android v1.8.4，星轨悬浮球 + 内置离线中文语音）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、左上角 64dp 可拖动星轨悬浮球与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key）。主界面与悬浮球统一为「星球 + 三条椭圆星轨」：**倾听/接收语音时星轨静止、整颗星轨球呼吸式放大缩小（播报转紫且更快），连接/思考/执行时三条星轨以 2s / 3s / 4s 周期相反方向相对旋转**；悬浮层没有任何对话框/胶囊背景/文字/按钮，单击小球打开实时页，控制按钮保留在实时页与通知栏。语音**默认使用内置离线中文（Vosk small-cn 0.22）**，16kHz 持续流式识别并自动断句，不依赖系统语音服务（荣耀/华为等没有 Google 语音服务的手机也能用，首次加载解压约 68MB 模型）；设置页可切回系统语音（带识别器自动重建、三段看门狗与麦克风前台服务类型）。思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
 
 ## 双端版本一览
 
 | 平台 | 最新版本 | 技术栈 | 状态 |
 |---|---|---|---|
 | Windows 10/11 x64 | **v1.7.0** | .NET 8 / WPF | 63 项测试通过，Release 冒烟通过；[说明](windows/README.md) · [核查报告](windows/质量核查报告.md) |
-| Android 8.0+（API 26+） | **v1.8.3** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection / Vosk 离线语音 | 27 个测试类 / 275 项 JVM 单元测试通过；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
+| Android 8.0+（API 26+） | **v1.8.4** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection / Vosk 离线语音 | 28 个测试类 / 278 项 JVM 单元测试通过；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
+
+Android v1.8.4 聚焦「实时悬浮 UI 不挡视野」：重写 `LiveHudOverlay.kt`，移除顶部 372dp 圆角对话框、文字信息、开麦/暂停/停止/允许/拒绝按钮行，只保留一个 **64dp 全透明窗口**，用 Canvas 自绘「中心星球 + 3 条不同倾角椭圆星轨 + 卫星光点」，每次开始实时互动自动回到左上角（8dp / 40dp），可单指拖动、单击跳到实时页。**动画语义**：倾听/接收语音时星轨静止、整颗星轨球呼吸式放大缩小（播报转紫、呼吸更快）；连接/思考/执行时三条星轨以 2s / 3s / 4s 周期、正反交替相对旋转；暂停/出错/待确认各有灰蓝/红橙/琥珀静态或脉冲态。`LiveModels.kt` 新增可单测的 `ringRotationDegrees`；`LiveScreen.kt` 的 172dp/168dp 主球同步重绘为同款星轨星球；`MainActivity`/`NovaRoot` 支持单击悬浮球直达「实时」标签。v1.8.3 内置离线中文语音（Vosk）及其他实时能力保持不变。**未做真机验收**：悬浮球真机触摸、拖动、状态动画和视觉观感仍需在荣耀手机上确认。
 
 Android v1.8.3 聚焦「实时语音在国产 ROM 上彻底可用」：新增 `LiveVoiceEngine`（`OFFLINE` 默认 / `SYSTEM` 可选），默认内置 Vosk 离线中文识别器 `VoskVoiceRecognizer`（assets 内置 `vosk-model-small-cn-0.22.zip.001~.003` 三分卷（运行时拼接后解压），首次解压到私有目录后复用内存模型；16kHz 单声道 PCM 100ms 分块送入 Vosk，自动断句回传 partial/final；`pause/resume` 真正释放/重占麦克风；失败自动重试并带 generation 校验），配套 `VoskTextNormalizer` 整理中文词间空格与标点；`LiveController` 按设置选择引擎，离线模式不再检查 `SpeechRecognizer.isRecognitionAvailable`，设置页新增「语音识别引擎」双卡片并可随时切回系统语音。v1.8.2 的 Skydive 云朵动效、前台服务麦克风类型、系统语音重建与看门狗、正常 API 单路线保持。**注意**：APK 因内置 42MB 模型与 arm64-v8a / armeabi-v7a 双 ABI 原生库增至约 60.5MB；Vosk 小模型为离线轻量模型，中文准确率有限（尤其专有名词），但完全不再受系统语音服务错误码 8/11 影响。Windows 端暂未同步实时互动，后续版本对齐。
 
@@ -53,7 +55,7 @@ Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的�
 
 1. 在仓库的 [Releases](https://github.com/kelasong715/AI-Phone-PC-Agent-NovaPilot-by-Corazon/releases) 页面下载 Windows 压缩包 `NovaPilot-Windows-1.7.0-win-x64.zip`；校验值见 `SHA256SUMS.txt`。
 2. Windows 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64，框架依赖发布，未内置运行时）。
-3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.3 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。v1.8.3 默认使用内置离线中文语音，首次开麦会解压约 68MB 模型（约 3～8 秒），无需系统语音服务；也可在设置里切回「系统语音（兼容）」。
+3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.4 APK（`NovaPilot-v1.8.4-release.apk`），安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。实时互动开始后左上角只有一颗 64dp 星轨悬浮球（可拖动、单击打开实时页）；语音默认使用内置离线中文，首次开麦会解压约 68MB 模型（约 3～8 秒），无需系统语音服务；也可在设置里切回「系统语音（兼容）」。
 4. 进入「设置」，API 默认使用 **DeepSeek 官方接口** `https://api.deepseek.com/v1`；填入你自己的 API Key，点击「测试连接」或「扫描模型」选择模型，保存即可。
 
 ### 从源码构建
@@ -92,7 +94,7 @@ cd android
 │  ├─ build.ps1
 │  ├─ README.md
 │  └─ 质量核查报告.md
-├─ android/                      # Android v1.8.3 完整源码与 Gradle 工程
+├─ android/                      # Android v1.8.4 完整源码与 Gradle 工程
 │  ├─ app/src/main/              # Kotlin / Compose / 无障碍服务 / AIDL
 │  ├─ app/src/test/              # JVM 单元测试
 │  ├─ gradle/wrapper/            # Gradle Wrapper 8.7
@@ -107,6 +109,14 @@ cd android
 ```
 
 ## 版本亮点
+
+### Android v1.8.4 · 实时悬浮 UI 重做为「星球 + 星轨」小球（倾听呼吸 / 思考星轨旋转）
+
+- **不再有对话框式悬浮面板**：`LiveHudOverlay.kt` 去掉顶部 372dp 圆角 HUD、标题/识别文字/延迟/Token 与所有按钮行（开麦/暂停/停止/允许/拒绝），只保留一个 `64dp × 64dp` 透明窗口；Android Canvas 自绘中心星球（径向渐变球体 + 高光 + 亮边）+ 3 条不同倾角的椭圆星轨（−24° / 42° / 84°）+ 每条星轨的卫星光点与尾迹点。每次开始实时互动自动回到**左上角**（x=8dp，y=40dp），单指拖动且限制在屏幕内，不拦截窗外触摸。
+- **两种状态一眼区分**：倾听/接收语音时星轨全部静止，整颗星球+星轨做呼吸式放大缩小（`LiveOrbMotion` 原参数，悬浮球因尺寸小放大 1.9 倍到约 0.92～1.07；TTS 播报转紫且呼吸更快）；连接/思考/执行（`WORKING`）时三条星轨以 **2s / 3s / 4s** 周期、正反交替相对旋转，同时只留极轻呼吸；暂停为灰蓝静止 + 暂停条，出错/待确认分别为红橙/琥珀脉冲 + 感叹号。
+- **交互收敛**：悬浮球只展示 + 拖动 + 单击；单击 `performClick()` 打开 App 并直达底部「实时」标签（`MainActivity` 新增 `EXTRA_OPEN_LIVE` 与 `onNewIntent`，`NovaRoot` 新增 `openLiveRequest`）；控制按钮保留在实时页面与通知栏动作。全屏透明 `AnnotationCanvasView` 标注层保持不变。
+- **主界面同步**：`LiveScreen.kt` 的 `LiveOrb`（172dp 待机 / 168dp 运行态）从 8 瓣云朵重绘为同款星球+三条椭圆星轨，倾听呼吸、干活星轨相对旋转，播报转紫更快；移除云朵路径、播放三角与周围光点。
+- **测试与构建**：`LiveOrbMotion` 新增 `WORKING_ORBIT_PERIODS_MS = [2000, 3000, 4000]`、`ORBIT_RING_COUNT = 3` 与纯函数 `ringRotationDegrees`；新增 `StarOrbitV184Test` 3 项，合计 **28 个测试类 / 278 项全部通过**；Lint 0 错误（2 个既有说明性警告）；`versionCode 16` / `versionName 1.8.4`；release APK `60,541,838` 字节 SHA-256 `c3f3141900f6d7d73d2f4dbce75545d887f55aa01e27d4b4689af13ea7939f2a`，debug APK `67,687,321` 字节 SHA-256 `ab0edd96161486913e09b589e0b5539c1faaa51f2f2541e8814d56b2ef3f121c`；v2 签名与版本/ABI/模型资产校验通过，可直接覆盖 1.0.0～1.8.3。**未做真机验收**：悬浮球在荣耀真机上的触摸/拖动、单击跳转、状态动画与观感仍需实测。
 
 ### Android v1.8.3 · 内置离线中文语音（Vosk）+ 语音引擎可选
 
@@ -175,6 +185,7 @@ cd android
 - [x] 发布 Android v1.8.1：正常 API 单路线 + Skydive 双态动效 + 思考闭环优化 APK 与源码包
 - [x] 发布 Android v1.8.2：实时语音收音修复 + Skydive 云朵核心 APK 与源码包
 - [x] 发布 Android v1.8.3：内置离线中文语音（Vosk）+ 语音引擎可选 APK 与源码包
+- [x] 发布 Android v1.8.4：星轨悬浮球 UI（倾听呼吸 / 思考星轨旋转）APK 与源码包
 
 ## 作者与许可证
 

@@ -45,7 +45,7 @@ enum class LiveVisualMode {
 }
 
 /**
- * Skydive 云朵/花朵核心的动效参数（纯 Kotlin、可单测）：
+ * 星轨星球核心 / 倾听呼吸 / 思考旋转的动效参数（纯 Kotlin、可单测）：
  * - 倾听（含播报）：不旋转，只做呼吸式微放大/微缩小；
  * - 干活（连接/思考/执行）：持续旋转，并叠加很轻的呼吸脉冲；
  * - 待机：缓慢呼吸；暂停/出错：静止并降低幅度。
@@ -71,10 +71,29 @@ object LiveOrbMotion {
     const val ERROR_MIN_SCALE = 0.955f
     const val ERROR_MAX_SCALE = 0.98f
 
+    /** v1.8.4 星轨：三条星轨在“思考/干活”时各自以不同周期、相反方向相对旋转。 */
+    val WORKING_ORBIT_PERIODS_MS = intArrayOf(2000, 3000, 4000)
+    const val ORBIT_RING_COUNT = 3
+
     fun rotates(mode: LiveVisualMode): Boolean = mode == LiveVisualMode.WORKING
 
     fun rotationPeriodMs(mode: LiveVisualMode): Int =
         if (rotates(mode)) WORKING_ROTATION_PERIOD_MS else 0
+
+    /**
+     * 单条星轨相对初始倾角的旋转角度（度）：
+     * - 只有思考/干活（WORKING）时才旋转，且三条轨道周期不同（2s / 3s / 4s）、方向正反交替，
+     *   形成“各个星轨之间在相对旋转”的视觉效果；
+     * - 倾听/播报（LISTENING）及其他状态恒为 0：不旋转，只靠整体呼吸放大缩小表达正在接收语音。
+     */
+    fun ringRotationDegrees(mode: LiveVisualMode, elapsedMs: Long, ringIndex: Int): Float {
+        if (!rotates(mode)) return 0f
+        val index = ringIndex.coerceIn(0, ORBIT_RING_COUNT - 1)
+        val period = WORKING_ORBIT_PERIODS_MS[index].toLong()
+        val wrapped = ((elapsedMs % period) + period) % period
+        val direction = if (index % 2 == 0) 1f else -1f
+        return direction * wrapped.toFloat() / period.toFloat() * 360f
+    }
 
     fun breathPeriodMs(mode: LiveVisualMode, speaking: Boolean): Int = when (mode) {
         LiveVisualMode.WORKING -> WORKING_BREATH_PERIOD_MS
@@ -301,7 +320,7 @@ data class LiveUiState(
     val isListening: Boolean get() = active && phase == LivePhase.LISTENING
     val canInterrupt: Boolean
         get() = active && (phase == LivePhase.THINKING || phase == LivePhase.ACTING || phase == LivePhase.CONNECTING)
-    /** 界面动效只区分两种主状态：倾听（Skydive 云朵呼吸微缩放）与干活（云朵持续旋转）；暂停、出错、待机各自静态变体。 */
+    /** 界面动效只区分两种主状态：倾听（星轨静止、整颗星轨球呼吸微缩放）与干活（三条星轨相对旋转）；暂停、出错、待机各自静态变体。 */
     val visualMode: LiveVisualMode
         get() = when {
             !active -> LiveVisualMode.IDLE

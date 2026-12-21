@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,7 +93,7 @@ enum class NovaTab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun NovaRoot(controller: AppController) {
+fun NovaRoot(controller: AppController, openLiveRequest: Int = 0) {
     val settings by controller.settings.collectAsState()
     val conversations by controller.conversations.collectAsState()
     val assets by controller.assets.collectAsState()
@@ -110,6 +111,9 @@ fun NovaRoot(controller: AppController) {
 
     var tabName by rememberSaveable { mutableStateOf(NovaTab.CHAT.name) }
     val selectedTab = NovaTab.entries.firstOrNull { it.name == tabName } ?: NovaTab.CHAT
+    LaunchedEffect(openLiveRequest) {
+        if (openLiveRequest > 0) tabName = NovaTab.LIVE.name
+    }
     var inputText by rememberSaveable { mutableStateOf("") }
     var drawerOpen by remember { mutableStateOf(false) }
     var addProfileRequest by remember { mutableStateOf(false) }

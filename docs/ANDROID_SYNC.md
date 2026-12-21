@@ -7,9 +7,9 @@
 | 平台 | 仓库内版本 | 说明 |
 |---|---|---|
 | Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过；实时互动尚未同步 |
-| Android | **v1.8.3** | 已对齐 Windows v1.7.0 判别核心；Skydive 风格实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；v1.8.3 把连续语音默认引擎切到**内置离线中文（Vosk small-cn 0.22）**，不依赖系统语音服务（解决荣耀等国产 ROM 错误码 8/11），保留系统语音可选；v1.8.2 的 Skydive 云朵核心（倾听呼吸微缩放、干活整朵旋转）、麦克风前台服务类型、系统语音重建与看门狗保持不变；**27 个测试类 / 275 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
+| Android | **v1.8.4** | 已对齐 Windows v1.7.0 判别核心；实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；**v1.8.4 把实时悬浮 UI 重做为左上角 64dp 透明「星球 + 三条星轨」小球**（无对话框/胶囊/文字/按钮；倾听呼吸缩放、思考星轨 2s/3s/4s 相对旋转；可拖动、单击直达实时页；主界面 `LiveOrb` 同步）；v1.8.3 内置离线中文（Vosk small-cn 0.22）为默认语音引擎，不依赖系统语音服务，保留系统语音可选；**28 个测试类 / 278 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
 
-> 说明：Android v1.8.3 的 `versionCode` 为 15，`versionName` 为 1.8.3。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
+> 说明：Android v1.8.4 的 `versionCode` 为 16，`versionName` 为 1.8.4。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
 
 ## v1.7.0 判别能力对齐清单
 
@@ -52,6 +52,19 @@
 - Android 的 `wait` 条件使用 `until_app`（匹配 appLabel 或 packageName），对应 Windows 的 `until_window`（窗口标题）；解析器同时兼容 `until_window` / `until_title` 别名。
 - Android release 侧载构建目前使用 debug 签名（见 `app/build.gradle.kts` 注释），上架商店前需替换正式签名；Windows 未签名，首次运行可能触发 SmartScreen 提示。
 - Android v1.7.0 未在真机/模拟器上做端到端验收；真机验收建议见 `android/README.md`。
+
+## Android v1.8.4 星轨星球悬浮 UI（Android 先行，Windows 待同步）
+
+| 能力 | Android v1.8.4 | Windows v1.7.0 |
+|---|---|---|
+| 去对话框化悬浮 UI | ✅ `LiveHudOverlay` 改为 `64dp × 64dp` 全透明窗口，无背景框/文字/按钮；Canvas 自绘中心星球 + 3 条椭圆星轨 + 卫星/尾迹光点 | ⬜ |
+| 左上角定位与拖动 | ✅ 默认 `TOP + START`，每次开始实时互动回到左上角（8dp / 40dp）；`onTouchEvent` 单指拖动并夹取屏幕内，窗外触摸不拦截 | ⬜ |
+| 动画语义 | ✅ 倾听：星轨静止、整球呼吸缩放（1500ms，悬浮球幅度 1.9 倍到约 0.92～1.07；播报转紫 1150ms）；思考/干活：`ringRotationDegrees` 三条星轨 2s / 3s / 4s 正反交替相对旋转 + 极轻呼吸；暂停灰蓝静止/暂停条；出错红橙/待确认琥珀脉冲 + 感叹号 | ⬜ |
+| 交互 | ✅ 单击 `performClick()` → `NovaAccessibilityService` 打开 `MainActivity` 并带 `EXTRA_OPEN_LIVE` → `NovaRoot` 切到「实时」页；控制按钮保留在实时页与通知栏 | ⬜ |
+| 主界面同步 | ✅ `LiveScreen` 的 172dp/168dp `LiveOrb` 重绘为同款星球 + 三条椭圆星轨（Compose Canvas），呼吸/旋转语义一致 | ⬜ |
+| 单测覆盖 | ✅ `StarOrbitV184Test` 3 项 + 全套 28 类 / 278 项 | ⬜ |
+
+> 边界：未在真机验收悬浮球实际大小/位置、触摸拖动、单击跳转、各状态动画与视觉观感；X/Y 默认值按常见状态栏以下左上角设计，不同挖孔/状态栏高度 ROM 可能略有差异，可拖动微调。Windows 端仍为 v1.7.0，实时互动待后续同步。
 
 ## Android v1.8.3 内置离线中文语音（Vosk，Android 先行，Windows 待同步）
 
