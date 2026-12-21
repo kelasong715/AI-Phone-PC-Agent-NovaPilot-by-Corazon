@@ -11,8 +11,8 @@ android {
         applicationId = "com.novapilot.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.7.0"
+        versionCode = 12
+        versionName = "1.8.0"
         resourceConfigurations += listOf("zh", "en")
     }
 
@@ -92,6 +92,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // 实时互动模式：OpenAI Realtime 类 WebSocket 长连接（流式响应、可取消打断）
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

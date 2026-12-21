@@ -13,6 +13,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.novapilot.agent.app.AppGraph
+import com.novapilot.agent.core.LivePhase
+import com.novapilot.agent.core.LiveUiState
+import com.novapilot.agent.core.TaskPhase
 import com.novapilot.agent.core.TaskUiState
 import com.novapilot.agent.system.KeepAliveManager
 import com.novapilot.agent.system.NotificationHelper
@@ -56,9 +59,12 @@ class AgentForegroundService : Service() {
         }
 
         observeJob = scope.launch {
-            combine(controller.taskState, controller.settings) { state, settings -> state to settings }
-                .collect { (state, settings) ->
-                    if (state.isActive && settings.keepAwake) {
+            combine(controller.taskState, controller.settings, controller.liveState) { state, settings, live ->
+                Triple(state, settings, live)
+            }.collect { (state, settings, live) ->
+                    val liveActive = live.isActive
+                    val anyActive = state.isActive || liveActive
+                    if (anyActive && settings.keepAwake) {
                         if (!wakeLockRequested) {
                             wakeLockRequested = true
                             acquireWakeLock()
@@ -70,8 +76,8 @@ class AgentForegroundService : Service() {
                         wakeLockRenewJob = null
                         releaseWakeLock()
                     }
-                    if (state.isActive || settings.guardianEnabled) {
-                        updateNotification(state)
+                    if (anyActive || settings.guardianEnabled) {
+                        updateNotification(displayStateFor(state, live))
                     } else {
                         stopSelfCleanly()
                     }
@@ -83,14 +89,22 @@ class AgentForegroundService : Service() {
         if (!foregroundStarted) return START_NOT_STICKY
         val controller = AppGraph.ensureInit(applicationContext)
         when (intent?.action) {
-            NotificationHelper.ACTION_STOP_TASK ->
-                controller.stopCurrentTask("你已从通知栏停止任务。")
-            NotificationHelper.ACTION_TOGGLE_PAUSE ->
-                controller.togglePauseCurrentTask()
-            NotificationHelper.ACTION_APPROVE ->
-                controller.resolveConfirmation(true)
-            NotificationHelper.ACTION_REJECT ->
-                controller.resolveConfirmation(false)
+            NotificationHelper.ACTION_STOP_TASK -> {
+                if (controller.liveState.value.active) {
+                    controller.stopLive("你已从通知栏停止实时互动。")
+                } else {
+                    controller.stopCurrentTask("你已从通知栏停止任务。")
+                }
+            }
+            NotificationHelper.ACTION_TOGGLE_PAUSE -> {
+                if (controller.liveState.value.active) controller.pauseOrResumeLive() else controller.togglePauseCurrentTask()
+            }
+            NotificationHelper.ACTION_APPROVE -> {
+                if (controller.liveState.value.active) controller.resolveLiveConfirmation(true) else controller.resolveConfirmation(true)
+            }
+            NotificationHelper.ACTION_REJECT -> {
+                if (controller.liveState.value.active) controller.resolveLiveConfirmation(false) else controller.resolveConfirmation(false)
+            }
         }
         return START_STICKY
     }
@@ -152,6 +166,26 @@ class AgentForegroundService : Service() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         foregroundStarted = false
         stopSelf()
+    }
+
+    private fun displayStateFor(state: TaskUiState, live: LiveUiState): TaskUiState {
+        if (!live.isActive || state.isActive) return state
+        val phase = when (live.phase) {
+            LivePhase.PAUSED -> TaskPhase.PAUSED
+            LivePhase.ERROR -> TaskPhase.ERROR
+            LivePhase.ACTING -> TaskPhase.ACTING
+            LivePhase.THINKING, LivePhase.CONNECTING -> TaskPhase.THINKING
+            LivePhase.LISTENING, LivePhase.IDLE -> TaskPhase.ACTING
+        }
+        return TaskUiState(
+            phase = phase,
+            currentStep = live.currentStep,
+            maxSteps = 0,
+            statusText = "实时互动：${live.overlayTitle}",
+            pendingConfirmation = live.pendingConfirmation,
+            steps = live.steps,
+            notice = live.notice.ifBlank { null }
+        )
     }
 
     private fun updateNotification(state: TaskUiState) {

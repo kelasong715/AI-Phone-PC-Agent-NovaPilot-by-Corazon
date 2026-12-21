@@ -29,6 +29,9 @@ class SettingsStore(context: Context) {
                 runCatching { vault.saveSlot(slot, newKey) }
             }
         }
+        if (sanitized.liveRealtimeApiKey != old.liveRealtimeApiKey) {
+            runCatching { vault.saveRealtime(sanitized.liveRealtimeApiKey) }
+        }
         val editor = prefs.edit()
         writeSettings(editor, sanitized)
         editor.apply()
@@ -57,6 +60,12 @@ class SettingsStore(context: Context) {
             .putInt(KEY_ACTIVE_SLOT, clean.safeActiveSlot)
             .putInt(KEY_PROFILE_COUNT, clean.apiProfiles.size)
             .putInt(KEY_SCHEMA_VERSION, SETTINGS_SCHEMA_VERSION)
+            .putString(KEY_LIVE_TRANSPORT, clean.liveTransport.name)
+            .putString(KEY_LIVE_REALTIME_URL, clean.liveRealtimeBaseUrl)
+            .putString(KEY_LIVE_REALTIME_MODEL, clean.liveRealtimeModel)
+            .putBoolean(KEY_LIVE_CONTINUOUS_VOICE, clean.liveContinuousVoice)
+            .putBoolean(KEY_LIVE_SPEAK_REPLIES, clean.liveSpeakReplies)
+            .putBoolean(KEY_LIVE_PROACTIVE_ANNOTATE, clean.liveProactiveAnnotate)
             // 清理 v3 遗留的固定第二套字段
             .remove(KEY_SECONDARY_PROVIDER)
             .remove(KEY_SECONDARY_BASE_URL)
@@ -233,6 +242,9 @@ class SettingsStore(context: Context) {
         val assistantMode = prefs.getString(KEY_ASSISTANT_MODE, base.assistantMode.name)
             ?.let { name -> runCatching { AssistantMode.valueOf(name) }.getOrNull() }
             ?: base.assistantMode
+        val liveTransport = prefs.getString(KEY_LIVE_TRANSPORT, base.liveTransport.name)
+            ?.let { name -> runCatching { com.novapilot.agent.core.LiveTransportMode.valueOf(name) }.getOrNull() }
+            ?: base.liveTransport
         return base.copy(
             assistantMode = assistantMode,
             confirmMode = confirmMode,
@@ -243,7 +255,14 @@ class SettingsStore(context: Context) {
             requestTimeoutSec = prefs.getInt(KEY_TIMEOUT, base.requestTimeoutSec),
             temperature = prefs.getFloat(KEY_TEMPERATURE, base.temperature.toFloat()).toDouble(),
             returnHomeBeforeTask = prefs.getBoolean(KEY_RETURN_HOME, base.returnHomeBeforeTask),
-            autoFailover = prefs.getBoolean(KEY_AUTO_FAILOVER, base.autoFailover)
+            autoFailover = prefs.getBoolean(KEY_AUTO_FAILOVER, base.autoFailover),
+            liveTransport = liveTransport,
+            liveRealtimeBaseUrl = prefs.getString(KEY_LIVE_REALTIME_URL, base.liveRealtimeBaseUrl) ?: base.liveRealtimeBaseUrl,
+            liveRealtimeApiKey = runCatching { vault.loadRealtime() }.getOrDefault(""),
+            liveRealtimeModel = prefs.getString(KEY_LIVE_REALTIME_MODEL, base.liveRealtimeModel) ?: base.liveRealtimeModel,
+            liveContinuousVoice = prefs.getBoolean(KEY_LIVE_CONTINUOUS_VOICE, base.liveContinuousVoice),
+            liveSpeakReplies = prefs.getBoolean(KEY_LIVE_SPEAK_REPLIES, base.liveSpeakReplies),
+            liveProactiveAnnotate = prefs.getBoolean(KEY_LIVE_PROACTIVE_ANNOTATE, base.liveProactiveAnnotate)
         )
     }
 
@@ -270,6 +289,12 @@ class SettingsStore(context: Context) {
         private const val KEY_TEMPERATURE = "temperature"
         private const val KEY_RETURN_HOME = "return_home_before_task"
         private const val KEY_AUTO_FAILOVER = "auto_failover"
+        private const val KEY_LIVE_TRANSPORT = "live_transport"
+        private const val KEY_LIVE_REALTIME_URL = "live_realtime_url"
+        private const val KEY_LIVE_REALTIME_MODEL = "live_realtime_model"
+        private const val KEY_LIVE_CONTINUOUS_VOICE = "live_continuous_voice"
+        private const val KEY_LIVE_SPEAK_REPLIES = "live_speak_replies"
+        private const val KEY_LIVE_PROACTIVE_ANNOTATE = "live_proactive_annotate"
         private const val KEY_ACTIVE_SLOT = "active_slot"
         private const val KEY_PROFILE_COUNT = "api_profile_count"
         private const val KEY_SECONDARY_PROVIDER = "secondary_provider_id"

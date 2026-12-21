@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
@@ -81,9 +82,11 @@ import com.novapilot.agent.core.ApiProfile
 import com.novapilot.agent.core.AppSettings
 import com.novapilot.agent.core.ConfirmMode
 import com.novapilot.agent.core.ConnectionTestResult
+import com.novapilot.agent.core.LiveTransportMode
 import com.novapilot.agent.core.ModelListResult
 import com.novapilot.agent.core.ProviderPreset
 import com.novapilot.agent.core.ProviderPresets
+import com.novapilot.agent.core.RealtimeProtocol
 import com.novapilot.agent.core.UrlNormalizer
 import com.novapilot.agent.core.formatCost
 import com.novapilot.agent.core.formatDuration
@@ -144,6 +147,9 @@ fun SettingsScreen(
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ConnectionTestResult?>(null) }
     var showKey by remember { mutableStateOf(false) }
+    var showRealtimeKey by remember { mutableStateOf(false) }
+    var testingRealtime by remember { mutableStateOf(false) }
+    var realtimeTestResult by remember { mutableStateOf<ConnectionTestResult?>(null) }
     var advancedExpanded by remember { mutableStateOf(false) }
     var pricingExpanded by remember { mutableStateOf(false) }
     val usageStats by controller.usageStats.collectAsState()
@@ -198,6 +204,11 @@ fun SettingsScreen(
         cancelScan()
         draft = draft.withSlot(editingSlot, transform(draft.profile(editingSlot)))
         testResult = null
+    }
+
+    fun updateRealtime(transform: (AppSettings) -> AppSettings) {
+        draft = transform(draft)
+        realtimeTestResult = null
     }
 
     fun selectEditingSlot(slot: Int) {
@@ -760,6 +771,48 @@ fun SettingsScreen(
                     onCheckedChange = { draft = draft.copy(returnHomeBeforeTask = it) }
                 )
             }
+
+            Spacer(Modifier.height(14.dp))
+
+            // ---------- 实时互动（Skydive 风格） ----------
+            RealtimeSettingsCard(
+                draft = draft,
+                onUpdate = { transform -> updateRealtime(transform) },
+                testing = testingRealtime,
+                testResult = realtimeTestResult,
+                showKey = showRealtimeKey,
+                onToggleShowKey = { showRealtimeKey = !showRealtimeKey },
+                onCopyCurrentKey = {
+                    updateRealtime {
+                        it.copy(liveRealtimeApiKey = it.activeProfile.apiKey)
+                    }
+                    showSnackbar("已填入当前生效接口的 API Key，保存后生效")
+                },
+                onTest = {
+                    if (!testingRealtime) {
+                        testingRealtime = true
+                        realtimeTestResult = null
+                        val requestDraft = draft.copy(liveTransport = LiveTransportMode.REALTIME)
+                        val expectedDraft = draft
+                        scope.launch {
+                            val result = try {
+                                controller.testRealtimeConnection(requestDraft)
+                            } catch (e: CancellationException) {
+                                testingRealtime = false
+                                throw e
+                            } catch (e: Throwable) {
+                                ConnectionTestResult(
+                                    success = false,
+                                    latencyMs = 0,
+                                    message = "测试失败：${e.message ?: e.javaClass.simpleName}"
+                                )
+                            }
+                            if (draft == expectedDraft) realtimeTestResult = result
+                            testingRealtime = false
+                        }
+                    }
+                }
+            )
 
             Spacer(Modifier.height(14.dp))
 
@@ -1824,3 +1877,269 @@ private data class UsageRowModel(
     val todayElapsed: Long,
     val hasAny: Boolean
 )
+@Composable
+private fun RealtimeSettingsCard(
+    draft: AppSettings,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    testing: Boolean,
+    testResult: ConnectionTestResult?,
+    showKey: Boolean,
+    onToggleShowKey: () -> Unit,
+    onCopyCurrentKey: () -> Unit,
+    onTest: () -> Unit
+) {
+    val urlError = RealtimeProtocol.validateBaseUrl(draft.liveRealtimeBaseUrl)
+    val configured = draft.liveRealtimeConfigured
+    NovaCard(contentPadding = PaddingValues(15.dp)) {
+        SectionHeader(
+            icon = Icons.Rounded.GraphicEq,
+            title = "实时互动（Skydive 风格）",
+            subtitle = "独立路线选择：兼容极速直接复用上面的接口；原生实时使用 Realtime WebSocket 接口"
+        )
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RealtimeRouteOption(
+                modifier = Modifier.weight(1f),
+                selected = draft.liveTransport == LiveTransportMode.COMPAT,
+                icon = Icons.Rounded.Bolt,
+                title = LiveTransportMode.COMPAT.label,
+                subtitle = "复用当前接口 · 零配置",
+                onClick = { onUpdate { it.copy(liveTransport = LiveTransportMode.COMPAT) } }
+            )
+            RealtimeRouteOption(
+                modifier = Modifier.weight(1f),
+                selected = draft.liveTransport == LiveTransportMode.REALTIME,
+                icon = Icons.Rounded.GraphicEq,
+                title = LiveTransportMode.REALTIME.label,
+                subtitle = "WebSocket 常驻 · 流式决策",
+                onClick = { onUpdate { it.copy(liveTransport = LiveTransportMode.REALTIME) } }
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = if (draft.liveTransport == LiveTransportMode.COMPAT) {
+                "兼容极速：使用「${draft.activeProfile.displayName(draft.safeActiveSlot)}」现有的视觉模型，缩短步进间隔并用连续语音边说边做，不需要额外填写任何 Key。"
+            } else {
+                "原生实时：通过 WebSocket 保持会话并逐轮发送屏幕截图与指令；每轮仍经过星控的安全确认与动作解析，不是直接放开鼠标键盘。"
+            },
+            color = NovaColors.TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.5.sp
+        )
+
+        Spacer(Modifier.height(12.dp))
+        GlassDivider()
+        Spacer(Modifier.height(12.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Realtime 接口（原生实时路线使用）",
+                color = NovaColors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (configured) "已配置" else "未配置完整",
+                color = if (configured) NovaColors.Success else NovaColors.Warning,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        NovaTextField(
+            value = draft.liveRealtimeBaseUrl,
+            onValueChange = { value ->
+                onUpdate { it.copy(liveRealtimeBaseUrl = value.trimStart()) }
+            },
+            label = "Realtime 接口地址",
+            placeholder = AppSettings.DEFAULT_REALTIME_BASE_URL,
+            supportingText = when {
+                urlError != null -> urlError
+                draft.liveRealtimeBaseUrl.isBlank() ->
+                    "留空使用官方默认 ${AppSettings.DEFAULT_REALTIME_BASE_URL}"
+                else -> "连接时将请求 ${RealtimeProtocol.buildUrl(draft.liveRealtimeBaseUrl, draft.liveRealtimeModel)}"
+            },
+            isError = urlError != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+        )
+        Spacer(Modifier.height(8.dp))
+        NovaTextField(
+            value = draft.liveRealtimeApiKey,
+            onValueChange = { value ->
+                onUpdate { it.copy(liveRealtimeApiKey = value) }
+            },
+            label = "Realtime API Key",
+            placeholder = "sk-…（OpenAI 官方或支持 Realtime 的中转 Key）",
+            supportingText = "独立加密保存在本机，与上面每套兼容接口的 Key 互不影响",
+            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                IconButton(onClick = onToggleShowKey) {
+                    Icon(
+                        imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (showKey) "隐藏 Realtime Key" else "显示 Realtime Key",
+                        tint = NovaColors.TextSecondary
+                    )
+                }
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        NovaTextField(
+            value = draft.liveRealtimeModel,
+            onValueChange = { value ->
+                onUpdate { it.copy(liveRealtimeModel = value.trimStart()) }
+            },
+            label = "Realtime 模型",
+            placeholder = AppSettings.DEFAULT_REALTIME_MODEL,
+            supportingText = "按服务端支持的 Realtime 模型填写；切换下方常见型号或手动输入"
+        )
+        Spacer(Modifier.height(7.dp))
+        ModelChips(
+            models = listOf("gpt-realtime", "gpt-realtime-mini", "gpt-4o-realtime-preview"),
+            selected = draft.liveRealtimeModel,
+            onSelect = { model -> onUpdate { it.copy(liveRealtimeModel = model) } }
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlineButton(
+                text = "复制当前接口 Key",
+                onClick = onCopyCurrentKey,
+                enabled = draft.activeProfile.apiKey.isNotBlank() && draft.activeProfile.apiKey != draft.liveRealtimeApiKey,
+                modifier = Modifier.weight(1f),
+                tint = NovaColors.TextSecondary,
+                height = 44.dp
+            )
+            OutlineButton(
+                text = if (testing) "正在测试…" else "测试 Realtime",
+                onClick = onTest,
+                enabled = !testing && urlError == null && draft.liveRealtimeApiKey.isNotBlank(),
+                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.Link,
+                tint = NovaColors.Cyan,
+                borderColor = NovaColors.Cyan.copy(alpha = 0.45f),
+                height = 44.dp
+            )
+        }
+        if (testing) {
+            Spacer(Modifier.height(9.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    color = NovaColors.Cyan,
+                    strokeWidth = 2.dp,
+                    trackColor = Color(0x225FE8FF)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "正在连接 ${RealtimeProtocol.buildUrl(draft.liveRealtimeBaseUrl, draft.liveRealtimeModel)} …",
+                    color = NovaColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+        testResult?.let { result ->
+            Spacer(Modifier.height(10.dp))
+            TestResultCard(result)
+        }
+
+        Spacer(Modifier.height(12.dp))
+        GlassDivider()
+        Spacer(Modifier.height(12.dp))
+        ToggleSettingRow(
+            icon = Icons.Rounded.GraphicEq,
+            title = "持续语音监听（边说边做）",
+            description = "使用系统语音识别持续收音：一句话还没说完时先识别到的稳定内容会立即执行，后续说完若意思变化会自动打断并重规划。首次开启会申请麦克风权限。",
+            checked = draft.liveContinuousVoice,
+            accent = NovaColors.Cyan,
+            onCheckedChange = { enabled -> onUpdate { it.copy(liveContinuousVoice = enabled) } }
+        )
+        Spacer(Modifier.height(9.dp))
+        ToggleSettingRow(
+            icon = Icons.Rounded.Bolt,
+            title = "语音播报关键结果",
+            description = "任务完成、向你提问或需要确认时用系统 TTS 简短播报；播报期间会自动暂停收音，避免把星控自己的声音当成指令。",
+            checked = draft.liveSpeakReplies,
+            accent = NovaColors.Violet,
+            onCheckedChange = { enabled -> onUpdate { it.copy(liveSpeakReplies = enabled) } }
+        )
+        Spacer(Modifier.height(9.dp))
+        ToggleSettingRow(
+            icon = Icons.Rounded.Image,
+            title = "屏幕实时标注",
+            description = "允许模型在实时模式里用 annotate 动作在当前屏幕圈出目标、画出箭头或标点并附短文字；标注只是提示层，不会拦截触摸，也会按设置时间自动消失。",
+            checked = draft.liveProactiveAnnotate,
+            accent = NovaColors.Pink,
+            onCheckedChange = { enabled -> onUpdate { it.copy(liveProactiveAnnotate = enabled) } }
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "提示：两套路线都可在「实时」页签里随时切换；保存设置后立即生效。",
+            color = NovaColors.TextMuted,
+            fontSize = 10.5.sp,
+            lineHeight = 15.sp
+        )
+    }
+}
+
+@Composable
+private fun RealtimeRouteOption(
+    modifier: Modifier,
+    selected: Boolean,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) NovaColors.Cyan.copy(alpha = 0.12f) else Color(0x12FFFFFF))
+            .border(1.dp, if (selected) NovaColors.Cyan.copy(alpha = 0.65f) else Color(0x22FFFFFF), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) NovaColors.Cyan else NovaColors.TextSecondary,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = title,
+                color = if (selected) NovaColors.Cyan else NovaColors.TextPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "已选择",
+                    tint = NovaColors.Cyan,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = subtitle,
+            color = NovaColors.TextSecondary,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}

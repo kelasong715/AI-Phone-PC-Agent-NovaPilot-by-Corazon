@@ -21,6 +21,8 @@ class NovaAccessibilityService : AccessibilityService() {
     private var deviceController: AccessibilityDeviceController? = null
     private var overlay: FloatingControlOverlay? = null
     private var overlayJob: Job? = null
+    private var liveOverlay: LiveHudOverlay? = null
+    private var liveOverlayJob: Job? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -58,6 +60,33 @@ class NovaAccessibilityService : AccessibilityService() {
             overlayJob = serviceScope.launch {
                 appController.taskState.collect { state -> newOverlay.render(state) }
             }
+
+            liveOverlayJob?.cancel()
+            liveOverlay?.destroy()
+            val newLiveOverlay = LiveHudOverlay(
+                this,
+                object : LiveHudOverlay.Callbacks {
+                    override fun onStop() {
+                        AppGraph.controllerOrNull()?.stopLive("你已从实时悬浮条停止实时互动。")
+                    }
+
+                    override fun onToggleMic() {
+                        AppGraph.controllerOrNull()?.toggleLiveMic()
+                    }
+
+                    override fun onTogglePause() {
+                        AppGraph.controllerOrNull()?.pauseOrResumeLive()
+                    }
+
+                    override fun onConfirm(allow: Boolean) {
+                        AppGraph.controllerOrNull()?.resolveLiveConfirmation(allow)
+                    }
+                }
+            )
+            liveOverlay = newLiveOverlay
+            liveOverlayJob = serviceScope.launch {
+                appController.liveState.collect { state -> newLiveOverlay.render(state) }
+            }
         } catch (_: Throwable) {
             // 极端情况下（如系统刚启动资源受限）不让服务崩溃；系统会择机重连
         }
@@ -88,6 +117,10 @@ class NovaAccessibilityService : AccessibilityService() {
         overlayJob = null
         overlay?.hide()
         overlay = null
+        liveOverlayJob?.cancel()
+        liveOverlayJob = null
+        liveOverlay?.destroy()
+        liveOverlay = null
         val controller = deviceController
         deviceController = null
         if (controller != null) {

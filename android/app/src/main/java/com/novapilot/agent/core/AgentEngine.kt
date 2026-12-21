@@ -214,7 +214,9 @@ class AgentEngine(
                         currentPrompt = prompt,
                         imageBase64 = image,
                         images = userImages,
-                        assets = context.assets
+                        assets = context.assets,
+                        liveMode = params.liveMode,
+                        liveProactiveAnnotate = params.liveProactiveAnnotate
                     )
                     try {
                         rawResponse = callModelWithRetry(settings, messages, listener, stepNo, limit)

@@ -177,10 +177,29 @@ data class AppSettings(
     /** 新任务开始前是否先回到桌面；关闭后可直接操作当前正在看的界面。 */
     val returnHomeBeforeTask: Boolean = true,
     /** 当前接口额度不足/失效时，是否自动切换到下一套已配置接口继续当前任务。 */
-    val autoFailover: Boolean = false
+    val autoFailover: Boolean = false,
+    /** 实时互动模式的模型接入路线：兼容接口极速循环 / Realtime WebSocket。 */
+    val liveTransport: LiveTransportMode = LiveTransportMode.COMPAT,
+    /** OpenAI Realtime 类接口地址（默认官方 wss 地址，也可填中转站 wss 地址）。 */
+    val liveRealtimeBaseUrl: String = DEFAULT_REALTIME_BASE_URL,
+    /** 独立的 Realtime API Key（加密保存在 SecretVault，不影响普通接口槽位）。 */
+    val liveRealtimeApiKey: String = "",
+    /** Realtime 模型名，可在设置页手填或让接口扫描后可选项填入。 */
+    val liveRealtimeModel: String = DEFAULT_REALTIME_MODEL,
+    /** 持续监听麦克风：支持边说边做、随时打断；关闭后只用快速文字指令。 */
+    val liveContinuousVoice: Boolean = true,
+    /** 实时模式用系统 TTS 播报关键结果（播报时会自动暂停收音，避免自说自话）。 */
+    val liveSpeakReplies: Boolean = true,
+    /** 实时模式是否允许 AI 在屏幕上圈点/框选/画箭头辅助说明。 */
+    val liveProactiveAnnotate: Boolean = true
 ) {
     val safeActiveSlot: Int
         get() = activeSlot.coerceIn(0, apiProfiles.lastIndex.coerceAtLeast(0))
+
+    val liveRealtimeConfigured: Boolean
+        get() = liveRealtimeApiKey.isNotBlank() &&
+            liveRealtimeModel.isNotBlank() &&
+            liveRealtimeBaseUrl.isNotBlank()
 
     /** 当前生效接口。顶层只读字段始终读取它，写入请用 withSlot / withActiveProfile / switchToSlot。 */
     val activeProfile: ApiProfile
@@ -247,7 +266,10 @@ data class AppSettings(
             },
             stepDelayMs = stepDelayMs.coerceIn(0L, 3000L),
             requestTimeoutSec = requestTimeoutSec.coerceIn(15, 300),
-            temperature = temperature.coerceIn(0.0, 1.0)
+            temperature = temperature.coerceIn(0.0, 1.0),
+            liveRealtimeBaseUrl = liveRealtimeBaseUrl.trim().ifBlank { DEFAULT_REALTIME_BASE_URL },
+            liveRealtimeApiKey = liveRealtimeApiKey.trim(),
+            liveRealtimeModel = liveRealtimeModel.trim().ifBlank { DEFAULT_REALTIME_MODEL }
         )
     }
 
@@ -257,6 +279,10 @@ data class AppSettings(
         const val MIN_STEPS_LIMIT = 5
         const val MAX_STEPS_LIMIT = 60
         const val DEFAULT_LIMITED_STEPS = 60
+        const val DEFAULT_REALTIME_BASE_URL = "wss://api.openai.com/v1/realtime"
+        const val DEFAULT_REALTIME_MODEL = "gpt-realtime"
+        const val LIVE_FAST_STEP_DELAY_MS = 140L
+        const val LIVE_VOICE_DEBOUNCE_MS = 620L
     }
 }
 
@@ -583,7 +609,10 @@ data class RunParams(
     val pressHomeAtStart: Boolean = true,
     /** 用户本轮附带的图片（含相册选图、@图片资源与文字中的图片名自动识别）。 */
     val taskImages: List<LlmImage> = emptyList(),
-    val context: RunContext = RunContext()
+    val context: RunContext = RunContext(),
+    /** 实时互动模式：提示词鼓励更低延迟、随时响应改口，并允许屏幕标注。 */
+    val liveMode: Boolean = false,
+    val liveProactiveAnnotate: Boolean = true
 )
 
 class DeviceUnavailableException(message: String) : Exception(message)
@@ -741,6 +770,19 @@ sealed interface AgentAction {
     data class SetClipboard(val text: String) : AgentAction {
         override val typeName: String = "set_clipboard"
     }
+
+    /** 在屏幕上圈出/框选/用箭头指向目标并附文字，用于实时互动时的可视化提示；不产生触摸手势。 */
+    data class Annotate(
+        val x: Int,
+        val y: Int,
+        val text: String = "",
+        val shape: String = "circle",
+        val x2: Int? = null,
+        val y2: Int? = null,
+        val durationMs: Long = 2600L
+    ) : AgentAction {
+        override val typeName: String = "annotate"
+    }
 }
 
 /** 由引擎本地执行、不经过无障碍手势的动作。 */
@@ -818,6 +860,10 @@ fun AgentAction.summary(): String {
         is AgentAction.ViewImage -> "查看图片「${short(path, 30)}」"
         is AgentAction.GetClipboard -> "读取剪贴板文字（最多 $maxChars 字）"
         is AgentAction.SetClipboard -> "写入剪贴板（${text.length} 字）"
+        is AgentAction.Annotate -> {
+            val label = text.trim().take(16).let { if (it.isEmpty()) "" else "「$it」" }
+            "屏幕标注${label} (${x},${y})"
+        }
     }
 }
 

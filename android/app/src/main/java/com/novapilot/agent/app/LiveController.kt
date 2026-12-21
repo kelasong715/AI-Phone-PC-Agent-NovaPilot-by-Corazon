@@ -1,0 +1,946 @@
+package com.novapilot.agent.app
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.core.content.ContextCompat
+import com.novapilot.agent.core.AgentAction
+import com.novapilot.agent.core.AgentEngine
+import com.novapilot.agent.core.AgentStep
+import com.novapilot.agent.core.ApiException
+import com.novapilot.agent.core.AppSettings
+import com.novapilot.agent.core.ContinuousVoiceRecognizer
+import com.novapilot.agent.core.DeviceController
+import com.novapilot.agent.core.DeviceUnavailableException
+import com.novapilot.agent.core.EngineControl
+import com.novapilot.agent.core.EngineListener
+import com.novapilot.agent.core.LiveAnnotation
+import com.novapilot.agent.core.LiveCommand
+import com.novapilot.agent.core.LiveIntentParser
+import com.novapilot.agent.core.LiveLogEntry
+import com.novapilot.agent.core.LivePhase
+import com.novapilot.agent.core.LiveSpeaker
+import com.novapilot.agent.core.LiveTransportMode
+import com.novapilot.agent.core.LiveUiState
+import com.novapilot.agent.core.LlmClient
+import com.novapilot.agent.core.PendingConfirmation
+import com.novapilot.agent.core.RealtimeLlmClient
+import com.novapilot.agent.core.RunContext
+import com.novapilot.agent.core.RunParams
+import com.novapilot.agent.core.RunResult
+import com.novapilot.agent.core.TaskPhase
+import com.novapilot.agent.core.WebToolService
+import com.novapilot.agent.data.AndroidImageCodec
+import com.novapilot.agent.data.AssetStore
+import com.novapilot.agent.data.SettingsStore
+import com.novapilot.agent.data.UsageStore
+import com.novapilot.agent.system.AndroidClipboard
+import com.novapilot.agent.system.KeepAliveManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+private enum class LiveInputSource { TEXT, VOICE, VOICE_PROVISIONAL }
+
+/**
+ * 实时互动会话控制器（Skydive 风格）：
+ * - 兼容极速：用当前 OpenAI 兼容接口 + AgentEngine 快速闭环；
+ * - 原生实时：用 OpenAI Realtime 类 WebSocket 的流式 LlmClient；
+ * - 连续语音：系统 SpeechRecognizer 持续 partial 结果，短停顿后先做，最终结果不同再打断重规划；
+ * - 快速文字：随时输入，立即取消旧任务并重新观察；
+ * - 屏幕标注 + 悬浮状态：状态通过 StateFlow 推给悬浮 HUD 与 LiveScreen。
+ */
+class LiveController(
+    private val appContext: Context,
+    private val settingsStore: SettingsStore,
+    private val assetStore: AssetStore,
+    private val llmFactory: () -> LlmClient,
+    private val deviceProvider: () -> DeviceController?,
+    private val webTools: WebToolService,
+    private val usageStore: UsageStore,
+    private val scope: CoroutineScope,
+    private val otherBusy: () -> Boolean
+) {
+    private val _state = MutableStateFlow(LiveUiState())
+    val state: StateFlow<LiveUiState> = _state.asStateFlow()
+
+    @Volatile
+    private var sessionActive: Boolean = false
+
+    @Volatile
+    private var pausedFlag: Boolean = false
+
+    @Volatile
+    private var generation: Int = 0
+
+    @Volatile
+    private var runJob: Job? = null
+
+    private var pauseDeferred: CompletableDeferred<Unit>? = null
+    private var pendingConfirmation: CompletableDeferred<Boolean>? = null
+
+    private var voice: ContinuousVoiceRecognizer? = null
+    private var partialDebounceJob: Job? = null
+    private var provisionalText: String = ""
+    private var lastProvisionalSubmitted: String = ""
+
+    private var tts: TextToSpeech? = null
+    @Volatile
+    private var ttsReady: Boolean = false
+
+    private var realtimeClient: RealtimeLlmClient? = null
+    private val annotationJobs = ConcurrentHashMap<String, Job>()
+
+    @Volatile
+    private var lastObservationWidth: Int = 0
+
+    @Volatile
+    private var lastObservationHeight: Int = 0
+
+    fun start(initialInstruction: String? = null): String? {
+        if (sessionActive) return "实时互动已经在运行中。"
+        if (otherBusy()) return "当前有任务或回复正在生成，请先停止或等待完成后再开启实时互动。"
+        if (deviceProvider() == null) return "请先在「操控中心」开启无障碍服务，再开始实时互动。"
+        val settings = settingsStore.settings.value.sanitized()
+        validateSettings(settings)?.let { return it }
+
+        val canRecord = hasRecordPermission()
+        val voiceAvailable = SpeechRecognizer.isRecognitionAvailable(appContext)
+        val canUseVoice = canRecord && voiceAvailable
+        initTts()
+        pauseDeferred = null
+        pendingConfirmation = null
+        pausedFlag = false
+        generation = 0
+        lastObservationWidth = 0
+        lastObservationHeight = 0
+        provisionalText = ""
+        lastProvisionalSubmitted = ""
+        sessionActive = true
+
+        val now = System.currentTimeMillis()
+        val transport = settings.liveTransport
+        _state.value = LiveUiState(
+            active = true,
+            phase = LivePhase.LISTENING,
+            transport = transport,
+            micEnabled = false,
+            micMuted = !canUseVoice || !settings.liveContinuousVoice,
+            statusText = when {
+                !settings.liveContinuousVoice -> "实时互动已开启（语音监听已关闭），请输入快速文字指令。"
+                !voiceAvailable -> "实时互动已开启（此设备没有系统语音识别服务），请输入快速文字指令。"
+                else -> "实时互动已开启，说一句话或输入指令；任何时候都可以直接打断。"
+            },
+            startedAt = now,
+            lastUpdateAt = now
+        )
+        addLog(
+            LiveSpeaker.SYSTEM,
+            "实时互动已开启 · ${transport.label}",
+            if (transport == LiveTransportMode.REALTIME) {
+                "模型：${settings.liveRealtimeModel} · 常驻 WebSocket 流式决策"
+            } else {
+                "模型：${settings.activeProfile.displayName(settings.safeActiveSlot)} / ${settings.model}"
+            }
+        )
+        if (settings.liveContinuousVoice) {
+            when {
+                !canRecord -> addLog(LiveSpeaker.SYSTEM, "尚未授权麦克风权限", "可点击实时页的「开启语音」授权；现在也可以直接用文字指令。")
+                !voiceAvailable -> addLog(LiveSpeaker.SYSTEM, "系统未提供语音识别服务", "仍可使用底部文字指令进行实时操控。")
+                else -> startVoice()
+            }
+        }
+        KeepAliveManager.startGuardianService(appContext)
+
+        val first = initialInstruction?.trim().orEmpty()
+        if (first.isNotEmpty()) {
+            submitTextInstruction(first)
+        }
+        return null
+    }
+
+    private fun validateSettings(settings: AppSettings): String? {
+        if (settings.liveTransport == LiveTransportMode.REALTIME) {
+            if (!settings.liveRealtimeConfigured) {
+                return "请先在「设置 → 实时互动」填写 Realtime API Key、检查接口地址和模型名称。"
+            }
+            realtimeProtocolError(settings)?.let { return it }
+            return null
+        }
+        if (!settings.activeProfile.isConfigured) {
+            return "请先在「设置」填写当前接口的 API Key、Base URL 与模型。"
+        }
+        if (!settings.visionEnabled) {
+            return "实时互动需要看屏幕：请先在「设置」为当前接口打开「视觉模式」。"
+        }
+        return null
+    }
+
+    private fun realtimeProtocolError(settings: AppSettings): String? =
+        com.novapilot.agent.core.RealtimeProtocol.validateBaseUrl(settings.liveRealtimeBaseUrl)
+            ?.let { "$it，请到「设置 → 实时互动」修改。" }
+
+    private fun startVoice() {
+        val recognizer = ContinuousVoiceRecognizer(
+            context = appContext,
+            onPartial = { text -> handleVoicePartial(text) },
+            onFinal = { text -> handleVoiceFinal(text) },
+            onListeningChanged = { listening ->
+                if (sessionActive) {
+                    _state.update { state ->
+                        state.copy(
+                            micEnabled = listening || state.micEnabled,
+                            lastUpdateAt = System.currentTimeMillis()
+                        )
+                    }
+                }
+            },
+            onError = { message ->
+                if (sessionActive) {
+                    _state.update { state ->
+                        state.copy(
+                            error = message,
+                            notice = message.takeIf { it.isNotBlank() } ?: state.notice,
+                            lastUpdateAt = System.currentTimeMillis()
+                        )
+                    }
+                    if (message.isNotBlank()) addLog(LiveSpeaker.SYSTEM, message)
+                }
+            }
+        )
+        voice = recognizer
+        _state.update { it.copy(micEnabled = true, micMuted = false) }
+        recognizer.start()
+    }
+
+    fun enableVoice(): String? {
+        if (!sessionActive) return "请先开启实时互动。"
+        if (!hasRecordPermission()) return "未授予麦克风权限，请先允许录音权限。"
+        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            return "当前设备没有可用的语音识别服务，请直接用文字指令。"
+        }
+        val settings = settingsStore.settings.value
+        if (!settings.liveContinuousVoice) return "设置中已关闭「持续语音监听」，请先在设置里开启。"
+        if (voice == null) {
+            startVoice()
+        } else {
+            voice?.resume()
+            _state.update { it.copy(micEnabled = true, micMuted = false) }
+            addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "边说边做：停顿后先执行，继续说会打断并更新指令。")
+            return null
+        }
+        addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "边说边做：停顿后先执行，继续说会打断并更新指令。")
+        return null
+    }
+
+    fun toggleMic() {
+        if (!sessionActive) return
+        val current = _state.value
+        if (!current.micEnabled) {
+            if (!hasRecordPermission()) {
+                addLog(LiveSpeaker.SYSTEM, "未授予麦克风权限", "请在实时页点击「开启语音」授权后再使用语音开关。")
+                return
+            }
+            enableVoice()
+            return
+        }
+        val nextMuted = !current.micMuted
+        if (nextMuted) {
+            partialDebounceJob?.cancel()
+            voice?.pause()
+        } else {
+            if (settingsStore.settings.value.liveContinuousVoice) voice?.resume()
+        }
+        _state.update { it.copy(micMuted = nextMuted, lastUpdateAt = System.currentTimeMillis()) }
+        addLog(LiveSpeaker.SYSTEM, if (nextMuted) "麦克风已静音" else "麦克风已恢复收音")
+    }
+
+    fun togglePause() {
+        if (!sessionActive) return
+        if (pausedFlag) resumeLive() else pauseLive("你已暂停实时互动。")
+    }
+
+    fun pauseLive(reason: String = "你已暂停实时互动。") {
+        if (!sessionActive) return
+        pausedFlag = true
+        partialDebounceJob?.cancel()
+        if (pauseDeferred == null) pauseDeferred = CompletableDeferred()
+        _state.update {
+            it.copy(
+                phase = LivePhase.PAUSED,
+                paused = true,
+                statusText = "已暂停，当前动作结束后会停下；点击继续或直接说话。",
+                notice = reason,
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.SYSTEM, reason)
+    }
+
+    fun resumeLive(instruction: String? = null) {
+        if (!sessionActive) return
+        pausedFlag = false
+        pauseDeferred?.complete(Unit)
+        pauseDeferred = null
+        _state.update {
+            it.copy(
+                paused = false,
+                phase = if (runJob?.isActive == true) it.phase.takeIf { p -> p != LivePhase.PAUSED } ?: LivePhase.THINKING else LivePhase.LISTENING,
+                statusText = if (instruction.isNullOrBlank()) "继续执行…" else "已继续，正在按新指令执行…",
+                notice = "",
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.SYSTEM, "继续实时互动")
+        val text = instruction?.trim().orEmpty()
+        if (text.isNotEmpty()) submitInstructionInternal(text, LiveInputSource.TEXT, provisional = false)
+    }
+
+    fun stop(reason: String = "你已结束实时互动。") {
+        if (!sessionActive) return
+        sessionActive = false
+        generation += 1
+        partialDebounceJob?.cancel()
+        partialDebounceJob = null
+        runJob?.cancel()
+        runJob = null
+        pauseDeferred?.complete(Unit)
+        pauseDeferred = null
+        pausedFlag = false
+        pendingConfirmation?.complete(false)
+        pendingConfirmation = null
+        realtimeClient?.cancelActiveResponse()
+        realtimeClient?.close()
+        realtimeClient = null
+        voice?.stop()
+        voice = null
+        shutdownTts()
+        annotationJobs.values.forEach { it.cancel() }
+        annotationJobs.clear()
+        val previous = _state.value
+        _state.value = previous.copy(
+            active = false,
+            phase = LivePhase.IDLE,
+            paused = false,
+            speaking = false,
+            micEnabled = false,
+            micMuted = false,
+            lastPartial = "",
+            pendingConfirmation = null,
+            annotations = emptyList(),
+            statusText = reason,
+            currentAction = "",
+            lastUpdateAt = System.currentTimeMillis()
+        )
+        addLog(LiveSpeaker.SYSTEM, reason)
+    }
+
+    /** 切换接入路线；会话进行中切换会结束当前动作并从下一条指令起生效。 */
+    fun switchTransport(mode: LiveTransportMode) {
+        if (!sessionActive) return
+        if (_state.value.transport == mode) return
+        generation += 1
+        runJob?.cancel()
+        runJob = null
+        realtimeClient?.cancelActiveResponse()
+        realtimeClient?.close()
+        realtimeClient = null
+        pendingConfirmation?.complete(false)
+        pendingConfirmation = null
+        _state.update {
+            it.copy(
+                transport = mode,
+                phase = if (pausedFlag) LivePhase.PAUSED else LivePhase.LISTENING,
+                currentAction = "",
+                statusText = "已切换到「${mode.label}」路线，等待你的下一条指令。",
+                notice = "",
+                error = "",
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.SYSTEM, "已切换实时接入路线：${mode.label}", mode.summary)
+    }
+
+    fun submitTextInstruction(raw: String) {
+        val text = raw.trim()
+        if (!sessionActive || text.isEmpty()) return
+        when (val command = LiveIntentParser.parse(text)) {
+            LiveCommand.INSTRUCTION -> submitInstructionInternal(text, LiveInputSource.TEXT, provisional = false)
+            else -> executeCommand(command, "文字")
+        }
+    }
+
+    private fun executeCommand(command: LiveCommand, source: String) {
+        when (command) {
+            LiveCommand.STOP -> {
+                addLog(LiveSpeaker.USER, "停止实时互动", "$source 指令")
+                stop("你已停止实时互动。")
+            }
+            LiveCommand.PAUSE -> {
+                addLog(LiveSpeaker.USER, "暂停", "$source 指令")
+                pauseLive("你已暂停实时互动。")
+            }
+            LiveCommand.RESUME -> {
+                addLog(LiveSpeaker.USER, "继续", "$source 指令")
+                resumeLive()
+            }
+            LiveCommand.CLEAR_ANNOTATION -> {
+                addLog(LiveSpeaker.USER, "清除屏幕标注", "$source 指令")
+                clearAnnotations()
+            }
+            LiveCommand.TOGGLE_MIC -> {
+                addLog(LiveSpeaker.USER, "切换麦克风", "$source 指令")
+                toggleMic()
+            }
+            LiveCommand.INSTRUCTION -> Unit
+        }
+    }
+
+    private fun submitInstructionInternal(text: String, source: LiveInputSource, provisional: Boolean) {
+        if (!sessionActive) return
+        if (pausedFlag) {
+            pausedFlag = false
+            pauseDeferred?.complete(Unit)
+            pauseDeferred = null
+        }
+        pendingConfirmation?.let { deferred ->
+            if (!deferred.isCompleted) deferred.complete(false)
+            pendingConfirmation = null
+        }
+        val gen = ++generation
+        val previous = runJob
+        val wasRunning = previous?.isActive == true
+        if (wasRunning) {
+            realtimeClient?.cancelActiveResponse()
+            addLog(LiveSpeaker.SYSTEM, "已打断旧任务，按新指令重新规划", "旧步骤立即取消，不需要等它完成")
+        }
+        val now = System.currentTimeMillis()
+        _state.update { state ->
+            state.copy(
+                phase = LivePhase.THINKING,
+                paused = false,
+                error = "",
+                notice = if (wasRunning) "已打断旧任务，正在按新指令重规划…" else "",
+                lastInstruction = text,
+                currentThought = "",
+                currentAction = "",
+                lastResult = "",
+                statusText = if (wasRunning) "收到新指令，正在打断旧任务并重新观察…" else "正在看屏幕并思考…",
+                pendingConfirmation = null,
+                lastUpdateAt = now
+            )
+        }
+        if (!provisional) {
+            addLog(LiveSpeaker.USER, text, if (source == LiveInputSource.VOICE) "语音指令" else "快速文字指令")
+        } else {
+            provisionalText = text
+            addLog(LiveSpeaker.USER, text, "语音（边说边做）")
+        }
+        runJob = scope.launch(Dispatchers.IO) {
+            try {
+                previous?.cancelAndJoin()
+            } catch (_: CancellationException) {
+                // 旧任务被新指令取消属于正常流程
+            }
+            if (gen != generation || !sessionActive) return@launch
+            runInstruction(text, gen, source == LiveInputSource.VOICE_PROVISIONAL)
+        }
+    }
+
+    private suspend fun runInstruction(task: String, gen: Int, voiceProvisional: Boolean) {
+        val settings = settingsStore.settings.value.sanitized()
+        val transport = _state.value.transport
+        val device = deviceProvider() ?: run {
+            failRun(gen, "无障碍服务已断开，请到操控中心重新开启。")
+            return
+        }
+        val runSettings = settings.copy(
+            maxSteps = AppSettings.UNLIMITED_STEPS,
+            stepDelayMs = minOf(settings.stepDelayMs, AppSettings.LIVE_FAST_STEP_DELAY_MS),
+            returnHomeBeforeTask = false,
+            autoFailover = false
+        ).withActiveProfile { it.copy(visionEnabled = true) }
+        val runContext = RunContext(
+            assets = assetStore.assets.value,
+            dataDirectory = appContext.filesDir.absolutePath,
+            extraImageDirectories = emptyList(),
+            webTools = webTools,
+            readClipboard = { AndroidClipboard.readText(appContext) },
+            writeClipboard = { text -> AndroidClipboard.writeText(appContext, text) },
+            imageLoader = { path -> AndroidImageCodec.loadForModel(path) }
+        )
+        val engineLlm: LlmClient = when (transport) {
+            LiveTransportMode.COMPAT -> llmFactory()
+            LiveTransportMode.REALTIME -> {
+                realtimeClient ?: RealtimeLlmClient().also { realtimeClient = it }
+            }
+        }
+
+        val liveDevice = object : DeviceController {
+            override suspend fun pressHomeForPreparation() = device.pressHomeForPreparation()
+
+            override suspend fun observe(includeScreenshot: Boolean): com.novapilot.agent.core.ScreenObservation {
+                val observation = device.observe(includeScreenshot)
+                lastObservationWidth = observation.width.coerceAtLeast(1)
+                lastObservationHeight = observation.height.coerceAtLeast(1)
+                return observation
+            }
+
+            override suspend fun execute(action: AgentAction): com.novapilot.agent.core.ActionResult {
+                if (action is AgentAction.Annotate) {
+                    val w = lastObservationWidth
+                    val h = lastObservationHeight
+                    if (w <= 0 || h <= 0) {
+                        return com.novapilot.agent.core.ActionResult(false, "尚未获取到屏幕尺寸，暂时无法标注。")
+                    }
+                    val annotation = LiveAnnotation.fromAction(action, w, h)
+                    onAnnotation(annotation)
+                    return com.novapilot.agent.core.ActionResult(true, "已在屏幕上标注${annotation.summary()}，标注会自动消失。")
+                }
+                return device.execute(action)
+            }
+        }
+
+        if (voiceProvisional) {
+            addLog(LiveSpeaker.SYSTEM, "已按当前语音理解先开始执行", "继续说完若内容有变化，会自动打断并按最终指令重做。")
+        }
+
+        val control = object : EngineControl {
+            override suspend fun awaitResume() {
+                if (pausedFlag) {
+                    val deferred = pauseDeferred ?: CompletableDeferred<Unit>().also { pauseDeferred = it }
+                    deferred.await()
+                }
+            }
+
+            override suspend fun pauseForStagnation(streak: Int, stepNo: Int) {
+                val message = "连续 $streak 步界面没有变化，已提醒模型更换策略（实时模式不会停下等你）。"
+                _state.update { it.copy(notice = message, lastUpdateAt = System.currentTimeMillis()) }
+                addLog(LiveSpeaker.SYSTEM, message)
+            }
+
+            override fun consumeSteeringInstruction(): String? = null
+        }
+
+        val listener = object : EngineListener {
+            override fun onPhase(phase: TaskPhase, statusText: String, currentStep: Int, maxSteps: Int) {
+                if (gen != generation || !sessionActive) return
+                val livePhase = when (phase) {
+                    TaskPhase.THINKING -> LivePhase.THINKING
+                    TaskPhase.ACTING -> LivePhase.ACTING
+                    TaskPhase.WAITING_CONFIRM, TaskPhase.PAUSED -> LivePhase.PAUSED
+                    TaskPhase.ERROR -> LivePhase.ERROR
+                    else -> LivePhase.LISTENING
+                }
+                _state.update { state ->
+                    val keepPaused = pausedFlag
+                    state.copy(
+                        phase = if (keepPaused) LivePhase.PAUSED else livePhase,
+                        currentStep = currentStep.coerceAtLeast(0),
+                        statusText = if (keepPaused) "已暂停，点击继续或直接说话。" else statusText,
+                        lastUpdateAt = System.currentTimeMillis()
+                    )
+                }
+            }
+
+            override fun onStep(step: AgentStep) {
+                if (gen != generation || !sessionActive) return
+                val now = System.currentTimeMillis()
+                val logText = step.thought.trim().ifBlank { step.actionSummary }
+                val detail = buildString {
+                    append(step.actionSummary)
+                    append(" → ")
+                    append(if (step.success) "成功" else "失败")
+                    if (step.result.isNotBlank()) {
+                        append("：")
+                        append(step.result.replace(Regex("\\s+"), " ").take(150))
+                    }
+                }
+                _state.update { state ->
+                    state.copy(
+                        currentStep = step.index,
+                        steps = (state.steps + step).takeLast(30),
+                        currentThought = if (step.thought.isNotBlank()) step.thought else state.currentThought,
+                        currentAction = step.actionSummary,
+                        lastResult = step.result.take(260),
+                        statusText = "${step.actionSummary} → ${if (step.success) "成功" else "失败"}",
+                        lastUpdateAt = now
+                    )
+                }
+                addLog(LiveSpeaker.AGENT, logText, detail)
+            }
+
+            override fun onNotice(text: String) {
+                if (gen != generation || !sessionActive || text.isBlank()) return
+                _state.update { it.copy(notice = text, lastUpdateAt = System.currentTimeMillis()) }
+                addLog(LiveSpeaker.SYSTEM, text)
+            }
+
+            override fun onVisionUnsupported() {
+                if (gen != generation || !sessionActive) return
+                val message = "当前模型不接受图片输入，实时互动无法看到屏幕；请换支持视觉的模型或在设置中检查接口。"
+                _state.update { it.copy(notice = message, error = message, lastUpdateAt = System.currentTimeMillis()) }
+                addLog(LiveSpeaker.SYSTEM, message)
+            }
+
+            override fun onUsage(usage: com.novapilot.agent.core.TokenUsage, latencyMs: Long) {
+                if (gen != generation || !sessionActive) return
+                _state.update { state ->
+                    state.copy(
+                        lastLatencyMs = latencyMs.coerceAtLeast(0L),
+                        totalTokens = state.totalTokens + usage.effectiveTotal.coerceAtLeast(0L),
+                        lastUpdateAt = System.currentTimeMillis()
+                    )
+                }
+                val slot = settingsStore.settings.value.safeActiveSlot
+                scope.launch {
+                    runCatching { usageStore.record(slot, usage, latencyMs) }
+                }
+            }
+
+            override suspend fun requestConfirmation(request: PendingConfirmation): Boolean {
+                if (gen != generation || !sessionActive) return false
+                val deferred = CompletableDeferred<Boolean>()
+                pendingConfirmation = deferred
+                _state.update {
+                    it.copy(
+                        phase = LivePhase.PAUSED,
+                        pendingConfirmation = request,
+                        statusText = "等待你确认：${request.actionSummary}",
+                        notice = "敏感操作需要你允许后才会继续。",
+                        lastUpdateAt = System.currentTimeMillis()
+                    )
+                }
+                addLog(LiveSpeaker.SYSTEM, "需要你确认：${request.actionSummary}", request.riskReason)
+                speak("需要你确认：${request.actionSummary.take(24)}。请在悬浮条或页面上允许或拒绝。")
+                return try {
+                    val allowed = deferred.await()
+                    addLog(LiveSpeaker.SYSTEM, if (allowed) "你已允许该操作" else "你已拒绝该操作")
+                    allowed
+                } finally {
+                    if (pendingConfirmation === deferred) pendingConfirmation = null
+                    if (gen == generation && sessionActive) {
+                        _state.update { it.copy(pendingConfirmation = null, lastUpdateAt = System.currentTimeMillis()) }
+                    }
+                }
+            }
+        }
+
+        try {
+            val engine = AgentEngine(
+                llm = engineLlm,
+                device = liveDevice,
+                sleeper = { delay(it) },
+                control = control
+            )
+            val outcome = engine.run(
+                RunParams(
+                    task = task,
+                    settings = runSettings,
+                    history = emptyList(),
+                    pressHomeAtStart = false,
+                    taskImages = emptyList(),
+                    context = runContext,
+                    liveMode = true,
+                    liveProactiveAnnotate = settings.liveProactiveAnnotate
+                ),
+                listener
+            )
+            if (gen != generation || !sessionActive) return
+            when (outcome) {
+                is RunResult.Finished -> {
+                    val reply = outcome.message.trim().ifBlank { "完成了。" }
+                    _state.update { state ->
+                        state.copy(
+                            phase = if (pausedFlag) LivePhase.PAUSED else LivePhase.LISTENING,
+                            currentThought = reply.take(300),
+                            currentAction = "",
+                            statusText = "完成：${reply.take(42)}",
+                            notice = "",
+                            error = "",
+                            lastUpdateAt = System.currentTimeMillis()
+                        )
+                    }
+                    addLog(LiveSpeaker.AGENT, reply, "任务完成 · 共 ${outcome.steps.size} 步")
+                    speak(reply)
+                }
+                is RunResult.AskUser -> {
+                    val question = outcome.question.trim().ifBlank { "需要你补充一点信息。" }
+                    _state.update { state ->
+                        state.copy(
+                            phase = if (pausedFlag) LivePhase.PAUSED else LivePhase.LISTENING,
+                            currentThought = question.take(300),
+                            currentAction = "",
+                            statusText = "等你回答：${question.take(42)}",
+                            notice = question,
+                            lastUpdateAt = System.currentTimeMillis()
+                        )
+                    }
+                    addLog(LiveSpeaker.AGENT, question, "需要你回答")
+                    speak(question)
+                }
+                is RunResult.Stopped -> {
+                    val reason = outcome.reason.trim().ifBlank { "任务已停止。" }
+                    _state.update { state ->
+                        state.copy(
+                            phase = if (pausedFlag) LivePhase.PAUSED else LivePhase.LISTENING,
+                            currentAction = "",
+                            statusText = reason.take(60),
+                            lastUpdateAt = System.currentTimeMillis()
+                        )
+                    }
+                    addLog(LiveSpeaker.SYSTEM, reason)
+                }
+                is RunResult.Failed -> {
+                    failRun(gen, outcome.message.ifBlank { "任务执行失败。" })
+                }
+            }
+        } catch (e: CancellationException) {
+            // 新指令打断 / 用户停止：由新的 submitInstruction 或 stop 更新状态，这里不抢状态
+            throw e
+        } catch (t: Throwable) {
+            if (gen == generation && sessionActive) {
+                val message = when (t) {
+                    is ApiException -> t.friendlyMessage()
+                    is DeviceUnavailableException -> t.message ?: "无障碍服务不可用"
+                    else -> t.message ?: t.javaClass.simpleName
+                }
+                failRun(gen, message)
+            }
+        } finally {
+            if (gen == generation) runJob = null
+        }
+    }
+
+    private fun failRun(gen: Int, message: String) {
+        if (gen != generation || !sessionActive) return
+        _state.update {
+            it.copy(
+                phase = LivePhase.ERROR,
+                error = message,
+                notice = message,
+                currentAction = "",
+                statusText = "出错：${message.take(56)}",
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.SYSTEM, message)
+        speak("遇到问题：${message.take(48)}")
+    }
+
+    // region ---------- 连续语音 ----------
+
+    private fun handleVoicePartial(text: String) {
+        if (!sessionActive) return
+        val settings = settingsStore.settings.value
+        _state.update { it.copy(lastPartial = text, lastUpdateAt = System.currentTimeMillis()) }
+        if (!settings.liveContinuousVoice || _state.value.micMuted) return
+        partialDebounceJob?.cancel()
+        val candidate = text.trim()
+        if (candidate.length < 3) return
+        partialDebounceJob = scope.launch(Dispatchers.Main.immediate) {
+            delay(AppSettings.LIVE_VOICE_DEBOUNCE_MS)
+            val settled = _state.value.lastPartial.trim()
+            if (!sessionActive || settled.isEmpty() || settled != candidate) return@launch
+            if (settled == lastProvisionalSubmitted) return@launch
+            // 停止/暂停这类短命令等最终结果再执行，避免半句话误触发
+            if (LiveIntentParser.parse(settled) != LiveCommand.INSTRUCTION) return@launch
+            lastProvisionalSubmitted = settled
+            provisionalText = settled
+            submitInstructionInternal(settled, LiveInputSource.VOICE_PROVISIONAL, provisional = true)
+        }
+    }
+
+    private fun handleVoiceFinal(text: String) {
+        if (!sessionActive) return
+        partialDebounceJob?.cancel()
+        partialDebounceJob = null
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        _state.update { it.copy(lastPartial = "", lastHeard = clean, lastUpdateAt = System.currentTimeMillis()) }
+        val command = LiveIntentParser.parse(clean)
+        if (command != LiveCommand.INSTRUCTION) {
+            provisionalText = ""
+            lastProvisionalSubmitted = ""
+            executeCommand(command, "语音")
+            return
+        }
+        val provisional = provisionalText
+        lastProvisionalSubmitted = ""
+        provisionalText = ""
+        if (provisional.isNotBlank() && LiveIntentParser.isSameUtterance(provisional, clean)) {
+            _state.update { it.copy(lastInstruction = clean, lastHeard = clean) }
+            replaceLastVoiceLog(clean, "语音")
+            return
+        }
+        submitInstructionInternal(clean, LiveInputSource.VOICE, provisional = false)
+    }
+
+    private fun replaceLastVoiceLog(text: String, detail: String) {
+        _state.update { state ->
+            val idx = state.transcript.indexOfLast { it.speaker == LiveSpeaker.USER && it.detail.startsWith("语音") }
+            if (idx < 0) return@update state
+            val updated = state.transcript.toMutableList()
+            updated[idx] = updated[idx].copy(text = text, detail = detail, timestamp = updated[idx].timestamp)
+            state.copy(transcript = updated)
+        }
+    }
+
+    // endregion
+
+    // region ---------- 屏幕标注 ----------
+
+    private fun onAnnotation(annotation: LiveAnnotation) {
+        _state.update { state ->
+            state.copy(
+                annotations = (state.annotations + annotation).takeLast(4),
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.AGENT, annotation.summary(), "屏幕标注（会自动消失）")
+        val id = annotation.id
+        annotationJobs[id]?.cancel()
+        annotationJobs[id] = scope.launch {
+            delay(annotation.durationMs)
+            removeAnnotation(id)
+        }
+    }
+
+    private fun removeAnnotation(id: String) {
+        annotationJobs.remove(id)
+        _state.update { state ->
+            val remaining = state.annotations.filterNot { it.id == id }
+            if (remaining.size == state.annotations.size) state else state.copy(annotations = remaining)
+        }
+    }
+
+    fun clearAnnotations() {
+        annotationJobs.values.forEach { it.cancel() }
+        annotationJobs.clear()
+        _state.update { it.copy(annotations = emptyList(), lastUpdateAt = System.currentTimeMillis()) }
+        addLog(LiveSpeaker.SYSTEM, "已清除屏幕标注")
+    }
+
+    // endregion
+
+    // region ---------- TTS ----------
+
+    private fun initTts() {
+        if (tts != null) return
+        val instance = TextToSpeech(appContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = tts ?: return@TextToSpeech
+                ttsReady = true
+                runCatching {
+                    val result = engine.setLanguage(Locale.getDefault())
+                    if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        engine.setLanguage(Locale.CHINA)
+                    }
+                }
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        _state.update { it.copy(speaking = true, lastUpdateAt = System.currentTimeMillis()) }
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
+                        resumeVoiceAfterSpeech()
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
+                        resumeVoiceAfterSpeech()
+                    }
+                })
+            } else {
+                ttsReady = false
+            }
+        }
+        tts = instance
+    }
+
+    private fun speak(text: String) {
+        if (!settingsStore.settings.value.liveSpeakReplies || !sessionActive) return
+        val clean = sanitizeForSpeech(text)
+        if (clean.isBlank() || !ttsReady) return
+        runCatching {
+            voice?.pause()
+            val result = tts?.speak(clean.take(150), TextToSpeech.QUEUE_FLUSH, null, "nova-live-${System.currentTimeMillis()}")
+            if (result == TextToSpeech.ERROR) {
+                _state.update { it.copy(speaking = false) }
+                resumeVoiceAfterSpeech()
+            }
+        }
+    }
+
+    private fun resumeVoiceAfterSpeech() {
+        if (!sessionActive) return
+        val settings = settingsStore.settings.value
+        if (settings.liveContinuousVoice && !_state.value.micMuted && _state.value.micEnabled) {
+            voice?.resume()
+        }
+    }
+
+    private fun shutdownTts() {
+        ttsReady = false
+        runCatching { tts?.stop() }
+        runCatching { tts?.shutdown() }
+        tts = null
+    }
+
+    private fun sanitizeForSpeech(raw: String): String {
+        var text = raw.trim()
+        if (text.isEmpty()) return ""
+        text = text.replace(Regex("```[\\s\\S]*?```"), " ")
+        text = text.replace(Regex("https?://\\S+"), "链接")
+        text = text.replace(Regex("[{}\\[\\]\"`*_#>|]"), " ")
+        text = text.replace(Regex("\\s+"), " ").trim()
+        return text.take(160)
+    }
+
+    // endregion
+
+    // region ---------- 公共辅助 ----------
+
+    fun resolveConfirmation(allow: Boolean) {
+        val deferred = pendingConfirmation
+        if (deferred != null && !deferred.isCompleted) deferred.complete(allow)
+    }
+
+    fun clearTranscript() {
+        _state.update { it.copy(transcript = emptyList(), lastUpdateAt = System.currentTimeMillis()) }
+    }
+
+    private fun hasRecordPermission(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun addLog(speaker: LiveSpeaker, text: String, detail: String = "") {
+        val clean = text.trim()
+        if (clean.isEmpty() && detail.isBlank()) return
+        _state.update { state ->
+            val entry = LiveLogEntry(speaker = speaker, text = clean.take(600), detail = detail.take(400))
+            state.copy(
+                transcript = (state.transcript + entry).takeLast(80),
+                lastUpdateAt = entry.timestamp
+            )
+        }
+    }
+
+    // endregion
+}

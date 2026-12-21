@@ -138,6 +138,7 @@ class AccessibilityDeviceController(
                 AgentAction.Notifications -> openNotifications()
                 AgentAction.QuickSettings -> openQuickSettings()
                 is AgentAction.OpenUrl -> openUrl(action.url)
+                is AgentAction.Annotate -> ActionResult(false, "屏幕标注只在实时互动模式中显示，普通任务请直接执行动作。")
                 is AgentAction.Wait -> {
                     val ms = action.ms.coerceIn(100L, 15000L)
                     delay(ms)

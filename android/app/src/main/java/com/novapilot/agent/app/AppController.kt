@@ -29,6 +29,9 @@ import com.novapilot.agent.core.ImageSupport
 import com.novapilot.agent.core.LlmClient
 import com.novapilot.agent.core.LlmCompletion
 import com.novapilot.agent.core.LlmImage
+import com.novapilot.agent.core.LiveTransportMode
+import com.novapilot.agent.core.LiveUiState
+import com.novapilot.agent.core.RealtimeLlmClient
 import com.novapilot.agent.core.MemoryDigestBuilder
 import com.novapilot.agent.core.MessageRole
 import com.novapilot.agent.core.MessageStatus
@@ -131,6 +134,20 @@ class AppController(
     private val _accessibilityConnected = MutableStateFlow(false)
     val accessibilityConnected: StateFlow<Boolean> = _accessibilityConnected.asStateFlow()
 
+    /** 实时互动（Skydive 风格）控制器与状态；悬浮 HUD 与 LiveScreen 都订阅同一个 StateFlow。 */
+    val liveController: LiveController = LiveController(
+        appContext = appContext,
+        settingsStore = settingsStore,
+        assetStore = assetStore,
+        llmFactory = llmFactory,
+        deviceProvider = { device },
+        webTools = webTools,
+        usageStore = usageStore,
+        scope = scope,
+        otherBusy = { isTaskBusy() || isChatBusy() || _sendPreparation.value != null }
+    )
+    val liveState: StateFlow<LiveUiState> = liveController.state
+
     // 尚未发送的相册图片路径（受保护，避免清理孤立附件时被误删）
     private val pendingAttachmentPaths = java.util.Collections.synchronizedSet(HashSet<String>())
 
@@ -183,7 +200,8 @@ class AppController(
 
     private fun isChatBusy(): Boolean = _chatState.value.generating || activeChat != null
 
-    private fun isAnyBusy(): Boolean = isTaskBusy() || isChatBusy() || _sendPreparation.value != null
+    private fun isAnyBusy(): Boolean =
+        isTaskBusy() || isChatBusy() || _sendPreparation.value != null || liveController.state.value.active
 
     private fun activeIdFor(mode: AssistantMode): String? =
         if (mode == AssistantMode.WORK) activeWorkConversationId else activeChatConversationId
@@ -329,6 +347,9 @@ class AppController(
         if (device !== controller) return
         device = null
         _accessibilityConnected.value = false
+        if (liveController.state.value.active) {
+            liveController.stop("无障碍服务已断开，实时互动已停止。请到操控中心重新开启后再试。")
+        }
         val run = activeRun ?: return
         run.stopReason = "无障碍服务已断开，任务已停止。请到操控中心重新开启后再试。"
         run.job?.cancel()
@@ -370,6 +391,48 @@ class AppController(
     suspend fun testConnection(draft: AppSettings): ConnectionTestResult = withContext(Dispatchers.IO) {
         ChatApiClient().testConnection(draft.sanitized())
     }
+
+    /** 测试 OpenAI Realtime 类 WebSocket：临时连接并请求一句 OK，完成后立即关闭。 */
+    suspend fun testRealtimeConnection(draft: AppSettings): ConnectionTestResult = withContext(Dispatchers.IO) {
+        val client = RealtimeLlmClient(maxTurnsPerConnection = 1)
+        try {
+            client.testConnection(draft.sanitized())
+        } finally {
+            client.close()
+        }
+    }
+
+    // region ---------- 实时互动（Skydive 风格） ----------
+
+    fun startLive(initialInstruction: String? = null): String? = liveController.start(initialInstruction)
+
+    fun stopLive(reason: String = "你已结束实时互动。") {
+        liveController.stop(reason)
+    }
+
+    fun toggleLiveMic() = liveController.toggleMic()
+
+    fun pauseOrResumeLive() = liveController.togglePause()
+
+    fun resolveLiveConfirmation(allow: Boolean) = liveController.resolveConfirmation(allow)
+
+    fun submitLiveInstruction(text: String) = liveController.submitTextInstruction(text)
+
+    fun enableLiveVoice(): String? = liveController.enableVoice()
+
+    fun clearLiveAnnotations() = liveController.clearAnnotations()
+
+    fun clearLiveTranscript() = liveController.clearTranscript()
+
+    fun switchLiveTransport(mode: LiveTransportMode) {
+        val current = settingsStore.settings.value
+        if (current.liveTransport != mode) {
+            settingsStore.update(current.copy(liveTransport = mode).sanitized())
+        }
+        liveController.switchTransport(mode)
+    }
+
+    // endregion
 
     /** 一键扫描当前编辑接口的可用模型：只使用草稿中这套接口的 Base URL 与 API Key。 */
     suspend fun scanModels(draft: AppSettings): ModelListResult = withContext(Dispatchers.IO) {

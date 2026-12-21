@@ -193,6 +193,7 @@ object DecisionPolicy {
             is AgentAction.MultiTap -> 180L
             is AgentAction.Combo -> 180L
             is AgentAction.TapText -> 180L
+            is AgentAction.Annotate -> 40L
             is AgentAction.TypeText -> 100L
             AgentAction.ClearText -> 100L
             is AgentAction.Swipe -> 80L

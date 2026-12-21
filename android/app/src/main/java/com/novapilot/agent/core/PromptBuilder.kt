@@ -102,11 +102,32 @@ object PromptBuilder {
     private const val MAX_HISTORY_ASSET_CHARS = 6000
     private const val MAX_TASK_ASSET_CHARS = 6000
 
-    /** 资源库非空时把目录追加到系统提示词末尾；为空时保持基础提示词不变。 */
-    fun buildSystemPrompt(assets: List<AssetItem>): String {
+    private val LIVE_MODE_PROMPT: String = """
+【实时互动模式（Skydive 风格，优先执行）
+- 你正在和用户进行连续实时互动：用户随时可能用语音打断、改口或追加要求，新指令永远优先于旧计划。
+- 每一轮都基于最新屏幕观察快速决策：能直接操作就直接操作，不要每步都 think，不要无故 wait；简单判断的 thought 控制在 25 字内。
+- 保留当前正在使用的应用和页面，不要主动 press_home，除非任务明确要求回桌面。
+- 任务完成或确实需要用户回答时立刻 finish / ask_user；系统会自动播报你的简短结论。
+- 屏幕上的青色圆圈、方框、箭头是你自己上一轮留下的标注（会自动消失），不是可点击控件，不要把它们当作界面元素。
+""".trimIndent()
+
+private val LIVE_ANNOTATE_PROMPT: String = """
+- 需要指出某个按钮、图标、位置或解释操作时，可以用 annotate 在屏幕上圈出/框选/画箭头/标点，帮助用户一眼看懂：args={"x":180,"y":80,"x2":220,"y2":120,"shape":"circle|box|arrow|point","text":"这里","duration_ms":2600}。x/y 使用本轮观察的 W×H 坐标空间；circle/point 只需要 x/y，box/arrow 可再给 x2/y2。不要每步都标注，只在指路、提醒或避免点错时使用。
+""".trimIndent()
+
+/** 资源库非空时把目录追加到系统提示词末尾；为空时保持基础提示词不变。 */
+fun buildSystemPrompt(
+        assets: List<AssetItem>,
+        liveMode: Boolean = false,
+        liveProactiveAnnotate: Boolean = true
+    ): String {
         val list = assets.filter { it.name.isNotBlank() }
-        if (list.isEmpty()) return SYSTEM_PROMPT
         val sb = StringBuilder(SYSTEM_PROMPT)
+        if (liveMode) {
+            sb.append("\n\n").append(LIVE_MODE_PROMPT)
+            if (liveProactiveAnnotate) sb.append("\n").append(LIVE_ANNOTATE_PROMPT)
+        }
+        if (list.isEmpty()) return sb.toString().trimEnd()
         sb.append("\n\n【个人资源库目录（共 ${list.size} 项）】\n")
         sb.append("用户用 @名称 引用的资源会在任务里直接展开；需要其它资料时调用 use_asset {\"name\":\"资源名称\"} 获取完整内容，图片资源会在下一轮附带图片。\n")
         list.sortedBy { it.name.lowercase() }.take(80).forEach { asset ->
@@ -165,10 +186,17 @@ object PromptBuilder {
         currentPrompt: String,
         imageBase64: String?,
         images: List<LlmImage> = emptyList(),
-        assets: List<AssetItem> = emptyList()
+        assets: List<AssetItem> = emptyList(),
+        liveMode: Boolean = false,
+        liveProactiveAnnotate: Boolean = true
     ): List<ApiMessage> {
         val result = ArrayList<ApiMessage>(history.size + 2)
-        result.add(ApiMessage(role = "system", content = buildSystemPrompt(assets)))
+        result.add(
+            ApiMessage(
+                role = "system",
+                content = buildSystemPrompt(assets, liveMode = liveMode, liveProactiveAnnotate = liveProactiveAnnotate)
+            )
+        )
         history.asSequence()
             .filter { it.role != "system" && it.content.isNotBlank() }
             .toList()

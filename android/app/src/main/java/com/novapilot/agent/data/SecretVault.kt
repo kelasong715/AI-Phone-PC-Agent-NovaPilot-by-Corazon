@@ -41,6 +41,13 @@ class SecretVault(context: Context) {
     @Synchronized
     fun loadSlot(slot: Int): String = loadKey(slotKey(slot.coerceIn(0, MAX_SLOTS - 1)))
 
+    /** 实时互动模式（Realtime WebSocket）独立 API Key 槽位。 */
+    @Synchronized
+    fun saveRealtime(plain: String) = saveKey(KEY_REALTIME_SECRET, plain)
+
+    @Synchronized
+    fun loadRealtime(): String = loadKey(KEY_REALTIME_SECRET)
+
     private fun slotKey(slot: Int): String = when (slot) {
         0 -> KEY_SECRET
         1 -> KEY_SECONDARY_SECRET
@@ -111,6 +118,7 @@ class SecretVault(context: Context) {
         private const val KEY_SECRET = "api_key"
         private const val KEY_SECONDARY_SECRET = "api_key_secondary"
         private const val KEY_SLOT_PREFIX = "api_key_slot_"
+        private const val KEY_REALTIME_SECRET = "api_key_realtime"
         private const val MAX_SLOTS = 6
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "nova_api_key_v1"

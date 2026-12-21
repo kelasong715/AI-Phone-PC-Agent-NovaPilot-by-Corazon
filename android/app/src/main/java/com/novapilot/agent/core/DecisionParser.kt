@@ -142,7 +142,17 @@ object DecisionParser {
         "copy_to_clipboard" to "set_clipboard",
         "clipboard_set" to "set_clipboard",
         "写入剪贴板" to "set_clipboard",
-        "复制到剪贴板" to "set_clipboard"
+        "复制到剪贴板" to "set_clipboard",
+        "annotate" to "annotate",
+        "annotation" to "annotate",
+        "highlight" to "annotate",
+        "mark" to "annotate",
+        "circle" to "annotate",
+        "draw" to "annotate",
+        "标注" to "annotate",
+        "圈出" to "annotate",
+        "标出" to "annotate",
+        "箭头" to "annotate"
     )
 
     fun parse(raw: String): ParseOutcome {
@@ -470,6 +480,44 @@ object DecisionParser {
                 if (text.isBlank()) return fail("set_clipboard 需要非空的 args.text")
                 if (text.length > 20000) return fail("set_clipboard 的 text 过长（最多 20000 字）")
                 ParseOutcome.ok(AgentDecision.Act(thought, AgentAction.SetClipboard(text)))
+            }
+
+            "annotate" -> {
+                val x = args.int("x")
+                val y = args.int("y")
+                val x2 = args.int("x2", "end_x")
+                val y2 = args.int("y2", "end_y")
+                val text = args.string("text", "label", "content", "name").orEmpty().trim().take(200)
+                val shape = args.string("shape", "kind", "type")?.trim()?.lowercase()
+                    ?.let { raw -> if (raw == "type") null else raw }
+                    ?: "circle"
+                val duration = args.long("duration_ms", "duration", "ms") ?: 2600L
+                if (args.error != null) return fail(args.error!!)
+                if (x == null || y == null) return fail("annotate 需要整数坐标 x 和 y")
+                if (x < 0 || y < 0 || (x2 != null && x2 < 0) || (y2 != null && y2 < 0)) {
+                    return fail("annotate 坐标不能为负数")
+                }
+                val normalizedShape = when (shape) {
+                    "circle", "ring", "圈", "圈出" -> "circle"
+                    "arrow", "line", "指向", "箭头" -> "arrow"
+                    "box", "rect", "rectangle", "框", "框选" -> "box"
+                    "point", "dot", "spot", "标点", "点" -> "point"
+                    else -> "circle"
+                }
+                ParseOutcome.ok(
+                    AgentDecision.Act(
+                        thought,
+                        AgentAction.Annotate(
+                            x = x,
+                            y = y,
+                            text = text,
+                            shape = normalizedShape,
+                            x2 = x2,
+                            y2 = y2,
+                            durationMs = duration.coerceIn(1200L, 8000L)
+                        )
+                    )
+                )
             }
 
             else -> fail("不支持的动作「$rawAction」")

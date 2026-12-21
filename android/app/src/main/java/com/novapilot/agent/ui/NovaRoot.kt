@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -84,6 +85,7 @@ import java.util.Locale
 
 enum class NovaTab(val label: String, val icon: ImageVector) {
     CHAT("星控", Icons.Rounded.AutoAwesome),
+    LIVE("实时", Icons.Rounded.GraphicEq),
     ASSETS("资源库", Icons.Rounded.Folder),
     SETTINGS("设置", Icons.Rounded.Tune),
     CONTROL("操控中心", Icons.Rounded.Bolt)
@@ -98,7 +100,8 @@ fun NovaRoot(controller: AppController) {
     val taskState by controller.taskState.collectAsState()
     val chatState by controller.chatState.collectAsState()
     val sendPrep by controller.sendPreparation.collectAsState()
-    val busy = taskState.isActive || sendPrep != null || chatState.generating
+    val liveState by controller.liveState.collectAsState()
+    val busy = taskState.isActive || sendPrep != null || chatState.generating || liveState.active
     val currentMode = settings.assistantMode
     val modeConversations = remember(conversations, currentMode) {
         conversations.filter { it.mode == currentMode }
@@ -173,6 +176,17 @@ fun NovaRoot(controller: AppController) {
                         showSnackbar = showSnackbar
                     )
                 }
+                Box(modifier = if (selectedTab == NovaTab.LIVE) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
+                    LiveScreen(
+                        controller = controller,
+                        settings = settings,
+                        state = liveState,
+                        accessibilityConnected = accessibilityConnected,
+                        onGoSettings = { tabName = NovaTab.SETTINGS.name },
+                        onGoControlCenter = { tabName = NovaTab.CONTROL.name },
+                        showSnackbar = showSnackbar
+                    )
+                }
                 Box(modifier = if (selectedTab == NovaTab.ASSETS) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
                     AssetsScreen(
                         controller = controller,
@@ -201,6 +215,7 @@ fun NovaRoot(controller: AppController) {
             NovaBottomBar(
                 selected = selectedTab,
                 taskActive = busy,
+                liveActive = liveState.active,
                 onSelect = { tabName = it.name }
             )
         }
@@ -406,6 +421,7 @@ fun NovaRoot(controller: AppController) {
 private fun NovaBottomBar(
     selected: NovaTab,
     taskActive: Boolean,
+    liveActive: Boolean,
     onSelect: (NovaTab) -> Unit
 ) {
     Box(
@@ -473,9 +489,11 @@ private fun NovaBottomBar(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
-                            if (item == NovaTab.CHAT && taskActive) {
+                            if ((item == NovaTab.CHAT && taskActive && !liveActive) ||
+                                (item == NovaTab.LIVE && liveActive)
+                            ) {
                                 Spacer(Modifier.width(3.dp))
-                                PulsingDot(NovaColors.Cyan, 4.dp)
+                                PulsingDot(if (item == NovaTab.LIVE) NovaColors.Violet else NovaColors.Cyan, 4.dp)
                             }
                         }
                     }

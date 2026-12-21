@@ -2,6 +2,22 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.0] — 2026-12-21
+
+### 新增 / Skydive 风格实时互动
+
+- **实时互动页与底部「实时」标签**：`NovaTab.LIVE` + `LiveScreen.kt`，待机页 LiveOrb 动画、双路线卡片（兼容极速 / 原生实时）、快捷建议 chips；运行态状态卡（阶段/路线胶囊、状态、临时识别、当前指令、步数/延迟/Token/标注数、思考/动作/结果、确认卡片、开麦静音 / 暂停继续 / 清除标注 / 停止操作条）、实时记录列表与底部快速指令输入栏；首次使用申请 `RECORD_AUDIO`。
+- **双模型路线**：
+  - 兼容极速（默认 `LiveTransportMode.COMPAT`）：复用当前 OpenAI 兼容接口与视觉模型，零额外配置；`AgentEngine` 强制视觉、`maxSteps=0`（无上限）、`stepDelayMs≤140`、不自动回桌面、不自动切换备用接口。
+  - 原生实时（`LiveTransportMode.REALTIME`）：`RealtimeProtocol.kt` + `RealtimeLlmClient.kt`（OkHttp WebSocket 常驻），每轮将系统提示写入 `session.instructions`，把最新用户提示（观察文本 + 至多 4 张截图的 data URL）作为 conversation item 发送，流式收 `response.text.delta` / `response.output_text.delta`，`response.done` 汇总 JSON 决策与 usage；新指令打断发送 `response.cancel`；每 4 轮重连。自动兼容 GA（`gpt-realtime*`：`session.type=realtime`、`output_modalities=["text"]`、无 beta 头）与 beta（`gpt-4o-realtime-preview` / 常见中转：`modalities=["text"]`、`turn_detection:null`、`OpenAI-Beta: realtime=v1`）。
+  - 设置页新增「实时互动（Skydive 风格）」卡片：路线选择、Realtime 地址/Key/模型、模型 chips、复制当前接口 Key、测试 Realtime、连续语音/语音播报/屏幕标注开关；Realtime Key 独立加密槽位 `api_key_realtime`。
+- **连续语音边说边做**：`ContinuousVoiceRecognizer.kt` 封装系统 `SpeechRecognizer` 连续监听与 partial results；`LiveIntentParser` 解析短句命令（停止/暂停/继续/清除标注/静音/开麦，含中文前缀紧贴形式）；临时识别稳定 620ms 先提交执行，最终结果与临时结果差异大时自动打断并重规划；TTS 播报时暂停收音；无系统语音识别服务自动降级文字模式。
+- **屏幕标注与 HUD**：新增 `AgentAction.Annotate`（`annotate` / highlight / mark / circle / draw / 标注 / 圈出 / 标出 / 箭头 等别名，归一化坐标 0..1、形状 point/circle/arrow/box、文字 ≤200 字、时长 1200–8000ms）；`LiveHudOverlay.kt` 提供可拖动顶部 HUD 与全屏不拦截触摸的标注 Canvas（180ms 入场动画、自动消失）；`DecisionPolicy` 为 `Annotate` 返回 40ms 停顿；普通任务执行标注返回明确提示。
+- **提示词与引擎**：`PromptBuilder` 增加 `LIVE_MODE_PROMPT` 与 `LIVE_ANNOTATE_PROMPT`，`RunParams.liveMode/liveProactiveAnnotate` 由 `AgentEngine` 透传；实时会话仍走统一安全确认、工具与循环保护。
+- **系统接线**：`AndroidManifest.xml` 新增 `RECORD_AUDIO` 与语音识别/TTS 服务 `<queries>`；`NovaAccessibilityService` 创建/销毁 Live HUD；`AgentForegroundService` 实时会话期间保持前台与 WakeLock，通知栏停止/暂停/允许/拒绝路由到 `LiveController`；`AppController` 新增 `liveController/liveState/testRealtimeConnection/startLive/stopLive/...`。
+- **测试**：新增 `LiveRealtimeV180Test` 12 个用例（短指令解析与口语前缀、临时/最终语音判定、标注归一化与时长夹取、LiveUiState、Realtime URL 规范化与校验、GA/beta 双协议 session.update 与 response.create、user item 文本+最多 4 图、流式/完成/失败/错误事件与 usage、实时提示词开关、`annotate` 决策解析、实时设置默认值与 sanitize）；全套 **24 个测试类 / 260 项通过 / 0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告；`LiveHudOverlay` 的 `ClickableViewAccessibility`/`SetTextI18n` 已类级抑制）。
+- **构建**：`versionCode 12` / `versionName 1.8.0`；新增 OkHttp 4.12.0 依赖；debug/release APK 构建成功并通过 v2 签名与清单版本校验；未做真机与真实 Realtime API 验收；Windows 端暂未同步实时互动。
+
 ## [Android v1.7.0] — 2026-12-21
 
 ### 新增 / 与 Windows v1.7.0 判别逻辑对齐

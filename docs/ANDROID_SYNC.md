@@ -6,10 +6,10 @@
 
 | 平台 | 仓库内版本 | 说明 |
 |---|---|---|
-| Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过 |
-| Android | **v1.7.0** | 已对齐 Windows v1.7.0 判别核心；**23 个测试类 / 248 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
+| Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过；实时互动尚未同步 |
+| Android | **v1.8.0** | 已对齐 Windows v1.7.0 判别核心，并新增 Skydive 风格实时互动（连续语音/快速文字/双路线/HUD/标注）；**24 个测试类 / 260 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建与签名校验通过（尚未真机验收） |
 
-> 说明：Android v1.7.0 的 `versionCode` 为 11，`versionName` 为 1.7.0。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。
+> 说明：Android v1.8.0 的 `versionCode` 为 12，`versionName` 为 1.8.0。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
 
 ## v1.7.0 判别能力对齐清单
 
@@ -53,9 +53,25 @@
 - Android release 侧载构建目前使用 debug 签名（见 `app/build.gradle.kts` 注释），上架商店前需替换正式签名；Windows 未签名，首次运行可能触发 SmartScreen 提示。
 - Android v1.7.0 未在真机/模拟器上做端到端验收；真机验收建议见 `android/README.md`。
 
+## Android v1.8.0 实时互动（Android 先行，Windows 待同步）
+
+| 能力 | Android v1.8.0 | Windows v1.7.0 |
+|---|---|---|
+| 实时互动页面 + 底部「实时」标签 | ✅ `LiveScreen` + `NovaTab.LIVE` | ⬜ 后续同步 |
+| 兼容极速路线（复用现有 OpenAI 兼容接口，步进 ≤140ms、不改桌面、无步数上限） | ✅ | ⬜ |
+| 原生实时路线（独立 Realtime WebSocket URL/Key/模型；GA `gpt-realtime*` + beta `gpt-4o-realtime-preview`/中转双协议） | ✅ | ⬜ |
+| 连续语音监听 + partial 稳定 620ms 先执行 + 最终差异打断重规划 + TTS 暂停收音 + 短句会话命令 | ✅（Android SpeechRecognizer / TTS） | ⬜（Windows 需换用桌面音频链路） |
+| 快速文字指令实时打断 | ✅ | ⬜ |
+| 可拖动悬浮 HUD + 通知栏/前台服务实时路由 | ✅（Accessibility Overlay） | ⬜（需桌面置顶窗/托盘） |
+| 屏幕标注 `annotate`（point/circle/arrow/box + 文字，1.2–8s 自动消失） | ✅ | ⬜ |
+| 实时提示词、设置卡片、独立 Realtime Key 加密槽位、测试 Realtime | ✅ | ⬜ |
+| 单测覆盖 | ✅ `LiveRealtimeV180Test` 12 项 | ⬜ |
+
+> 边界：Android v1.8.0 的「实时」是连续语音监听 + 快速文字打断 + 每轮流式决策（最新截图/控件观察），不是 30fps 连续视频或原生双向音频流；未在真机/真实 Realtime API Key 上做端到端验收。
+
 ## 后续同步时
 
-1. 先读 [DECISION_LOGIC.md](DECISION_LOGIC.md) 与两端 `DecisionPolicy` / `DecisionPolicy.cs`，保持纯逻辑一致并补对照测试；
+1. 若继续对齐实时互动：先把上述 v1.8.0 清单逐项移植到 Windows（`ChatApiClient`/Realtime WebSocket、音频采集与播放、置顶 HUD 与标注窗），再补 Windows 单测与文档；
 2. 更新 `android/app/build.gradle.kts` 的 `versionCode` / `versionName`；
 3. 跑 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`；
 4. 更新 `android/README.md`、`CHANGELOG.md`、根 README 版本表与本文件；
