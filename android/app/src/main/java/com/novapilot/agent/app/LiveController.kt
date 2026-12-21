@@ -106,6 +106,8 @@ class LiveController(
     private var sessionEngineFallback: LiveVoiceEngine? = null
     @Volatile
     private var bargeDetector: BargeInDetector? = null
+    @Volatile
+    private var bargeReadyLogged: Boolean = false
     private var screenVocabJob: Job? = null
     @Volatile
     private var screenVocab: List<String> = emptyList()
@@ -160,6 +162,7 @@ class LiveController(
         lastObservationHeight = 0
         provisionalText = ""
         lastProvisionalSubmitted = ""
+        bargeReadyLogged = false
         sessionActive = true
 
         val now = System.currentTimeMillis()
@@ -1007,9 +1010,11 @@ private fun handleVoicePartial(text: String) {
                 }
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        val current = currentUtteranceId
-                        if (utteranceId != null && current != null && utteranceId != current) return
+                        val current = currentUtteranceId ?: return
+                        if (utteranceId != null && utteranceId != current) return
                         _state.update { it.copy(speaking = true, lastUpdateAt = System.currentTimeMillis()) }
+                        // 从 onStart 才开始监听：此时 TTS 真正出声，预热期采集到的才是回声底噪，避免引擎启动慢时把开头播报误判成用户说话。
+                        startBargeMonitorForCurrentUtterance()
                     }
 
                     override fun onDone(utteranceId: String?) {
@@ -1064,7 +1069,20 @@ private fun handleVoicePartial(text: String) {
                 onDetected = { preroll -> onBargeInDetected(utteranceId, preroll) },
                 onMonitorError = { message ->
                     scope.launch(Dispatchers.Main.immediate) {
-                        if (sessionActive) addLog(LiveSpeaker.SYSTEM, "播报期间语音打断监听异常：$message", "TTS 结束后会自动恢复收音")
+                        if (sessionActive) addLog(LiveSpeaker.SYSTEM, "语音打断监听异常：$message", "TTS 结束后会自动恢复收音")
+                    }
+                },
+                onMonitorReady = { threshold, echoCanceled ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        if (sessionActive && !bargeReadyLogged) {
+                            bargeReadyLogged = true
+                            addLog(
+                                LiveSpeaker.SYSTEM,
+                                if (echoCanceled) "播报语音打断已就绪：直接开口就能打断"
+                                else "播报语音打断已就绪（回声消除不可用，请靠近手机或稍大声说）",
+                                "语音打断 · 回声消除${if (echoCanceled) "已开启" else "不可用"} · 触发阈值 ${threshold.toInt()}"
+                            )
+                        }
                     }
                 }
             )
@@ -1150,8 +1168,7 @@ private fun handleVoicePartial(text: String) {
                 finishSpeaking(utteranceId)
                 return
             }
-            // 播报期间不再“关麦”：启动带 AEC 的轻量监听，用户一开口立即打断 TTS
-            startBargeMonitorForCurrentUtterance()
+            // 播报期间不再“关麦”：TTS 真正开始出声（onStart）后启动带 AEC 的轻量监听，用户一开口立即打断 TTS
             // 兜底：部分机型 TTS 不回调 onDone/onStop，这里按时长自动恢复收音，避免一直“正在播报”听不见用户。
             val timeoutMs = (utterance.length * 180L + 5000L).coerceIn(8000L, 20000L)
             ttsWatchdogJob = scope.launch {

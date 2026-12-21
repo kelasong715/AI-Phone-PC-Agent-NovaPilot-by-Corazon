@@ -2,6 +2,30 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.7] — 2026-12-21
+
+### 修复播报期间语音打断不生效
+
+- `AndroidManifest.xml`：新增 `android.permission.MODIFY_AUDIO_SETTINGS`，保证 `AcousticEchoCanceler` / 音频效果在荣耀等机型可正常创建。
+- `app/LiveController.kt`：
+  - 播报语音打断监听改到 TTS 的 `onStart` 回调里启动（此前在 `speak()` 里立即启动，TTS 引擎启动慢时预热期没有回声，会把开头播报误判或阈值失真）；`onStart` 还会校验当前 utterance 是否已结束，避免已打断后把状态改回播报中。
+  - 新增会话内一次性的「播报语音打断已就绪」日志，附带回声消除是否可用与触发阈值，方便真机确认监听确实在工作。
+- `core/BargeInDetector.kt`：重写监听逻辑：
+  - 跳过 RMS<220 的静音段再校准（最长等待 1400ms，至少 4 个 100ms 窗口），避免 TTS 真正出声前的静音被当成底噪；
+  - 预热底噪从「最大值」改为 60 分位，阈值 `max(800, 底噪×1.65)` 且封顶 6500；
+  - 连续 2 个 100ms 窗口超过阈值即触发（能捕捉「停」等短命令），保留最近 6 个窗口（约 600ms）预卷；
+  - 触发后先停止并释放监听 AudioRecord，再回调 `onDetected`，避免与恢复的 ASR 抢麦；
+  - AEC 改到主线程创建；`stop()` 同步 stop+release；`onMonitorReady` 回调阈值与 AEC 状态。
+- `V187BargeInTest.kt`：新增 5 项阈值计算单测（空样本/安静底噪/分位不被峰值拉高/高底噪封顶/单样本边界）。
+- `android/app/build.gradle.kts`：`versionCode 19` / `versionName 1.8.7`。
+- 文档同步更新 README、ANDROID_SYNC、android/README.md，并新增 `android/质量核查报告-v1.8.7.md`。
+
+### 测试与构建
+
+- `testDebugUnitTest lintDebug assembleDebug assembleRelease` 成功；**30 个测试类 / 289 项通过 / 0 失败 / 0 跳过**；Lint 0 错误 / 2 个说明性警告（`ObsoleteSdkInt`、`ChromeOsAbiSupport`）。
+- release APK `60,951,773` 字节 SHA-256 `8c83644c9725ec23ff2527b61fa4ce47ea20086b4137376a7754e734389650a5`；debug APK `68,080,983` 字节 SHA-256 `f8618991f2fd12a570f49276eeded863ac7c2d1d0de15a2458e7f57485fcc244`；v2 签名与 1.0.0～1.8.6 同一证书。
+- **未做真机验收**：开发环境没有安卓真机/模拟器，语音打断仍需在荣耀手机上实测；豆包 API Key 未提供，豆包云端 ASR 未端到端联调。
+
 ## [Android v1.8.6] — 2026-12-21
 
 ### 调整 / 清空对话模式与工作模式顶层欢迎区
