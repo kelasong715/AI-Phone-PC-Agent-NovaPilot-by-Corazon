@@ -2,6 +2,24 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.9] — 2026-12-22
+
+### 星轨球常驻阶段文字 + 整句语音识别后执行 + 左右滑动切换模式
+
+- `core/LiveModels.kt`：`LiveUiState` 新增 `stageLabelTitle` 与 `stageLabelDetail`，覆盖正在听/播报/准备中（还没开始思考）/大模型思考中/执行动作/等你确认/已暂停/出错了，细节含「听到：…」、当前动作、错误原因与打断提示。
+- `accessibility/LiveHudOverlay.kt`：新增 226×46dp `StageLabelView` 两行文字牌，贴在星轨球下方、不拦截触摸、随球拖动、靠底自动放到球上方；渲染时按阶段切换强调色；预分配 `TextPaint` 避免 onDraw 分配。
+- `app/LiveController.kt`：移除 `VOICE_PROVISIONAL` 与 480ms 半句防抖提交逻辑；`handleVoicePartial` 只更新 `lastPartial` 给阶段文字显示「听到：…」；`handleVoiceFinal` 才按整句提交指令或执行短命令；`submitInstructionInternal` 去掉 provisional 参数。`ui/SettingsScreen.kt` 文案改为「持续语音监听（整句识别后执行）」。
+- `core/Models.kt` / `ui/ChatScreen.kt`：新增 `ModeSwipe.targetMode`，消息区/空白区支持横向滑动（72dp 阈值）在对话模式与工作模式间切换；任务或回复运行中沿用原有禁止切换提示。
+- 单测：新增 `V189StageUiTest` 4 项（阶段文字与滑动方向/阈值）。
+- `android/app/build.gradle.kts`：`versionCode 21` / `versionName 1.8.9`。
+- 文档同步更新 README、ANDROID_SYNC、android/README.md，并新增 `android/质量核查报告-v1.8.9.md`。
+
+### 测试与构建
+
+- `testDebugUnitTest lintDebug assembleDebug assembleRelease` 成功；**32 个测试类 / 297 项通过 / 0 失败 / 0 跳过**；Lint 0 错误 / 2 个说明性警告（`ObsoleteSdkInt`、`ChromeOsAbiSupport`）。
+- release APK `60,953,133` 字节 SHA-256 `481da68b40aa27830bbc493d3db0d33375601e4102b21a7c85c8495db4b29a0e`；debug APK `67,689,585` 字节 SHA-256 `ead5a20e3b936c2cfed4639980380be695131675d33f18c85b80488024c18c86`；v2 签名与 1.0.0～1.8.8 同一证书。
+- **未做真机验收**：开发环境没有安卓真机/模拟器；语音打断沿用 v1.8.7 逻辑，豆包 API Key 未提供未做云端联调。
+
 ## [Android v1.8.8] — 2026-12-22
 
 ### 阶段状态可视化：准备中 ≠ 大模型思考中

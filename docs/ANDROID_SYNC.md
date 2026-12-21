@@ -7,9 +7,9 @@
 | 平台 | 仓库内版本 | 说明 |
 |---|---|---|
 | Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过；实时互动尚未同步 |
-| Android | **v1.8.8** | 已对齐 Windows v1.7.0 判别核心；实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；**v1.8.5 做全应用前端减法，星轨悬浮球升级为星空质感（72dp，倾听呼吸+星轨慢转，思考快转），单击就地展开暂停/继续/停止小面板；新增豆包流式语音/屏幕纠错**；**v1.8.6 清空对话模式与工作模式顶层欢迎区**；**v1.8.7 重做播报期间语音打断（TTS onStart 后启动监听、MODIFY_AUDIO_SETTINGS、分位阈值+短窗口+预卷）**；**v1.8.8 新增「准备中 PREPARING」阶段：收到语音后取消旧任务/读屏/纠错/拼提示词期间星轨球保持呼吸并显示「已收到 · 准备中」「还没开始思考」，只有真正向大模型发请求才切快速旋转显示「大模型思考中」**；默认语音仍为内置离线中文（Vosk）；**31 个测试类 / 293 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收；豆包 Key 未提供未云端联调） |
+| Android | **v1.8.9** | 已对齐 Windows v1.7.0 判别核心；实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；**v1.8.5 做全应用前端减法，星轨悬浮球升级为星空质感（72dp，倾听呼吸+星轨慢转，思考快转），单击就地展开暂停/继续/停止小面板；新增豆包流式语音/屏幕纠错**；**v1.8.6 清空对话模式与工作模式顶层欢迎区**；**v1.8.7 重做播报期间语音打断（TTS onStart 后启动监听、MODIFY_AUDIO_SETTINGS、分位阈值+短窗口+预卷）**；**v1.8.8 新增「准备中 PREPARING」阶段：收到语音后取消旧任务/读屏/纠错/拼提示词期间星轨球保持呼吸并显示「已收到 · 准备中」「还没开始思考」，只有真正向大模型发请求才切快速旋转显示「大模型思考中」**；**v1.8.9 星轨球旁新增两行常驻阶段文字（阶段名 + 听到的半句/动作/错误/打断提示）、去掉半句临时结果提前执行改为整句识别定稿后提交、主界面消息区支持左右滑动切换对话/工作模式**；默认语音仍为内置离线中文（Vosk）；**32 个测试类 / 297 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收；豆包 Key 未提供未云端联调） |
 
-> 说明：Android v1.8.8 的 `versionCode` 为 20，`versionName` 为 1.8.8。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
+> 说明：Android v1.8.9 的 `versionCode` 为 21，`versionName` 为 1.8.9。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
 
 ## v1.7.0 判别能力对齐清单
 

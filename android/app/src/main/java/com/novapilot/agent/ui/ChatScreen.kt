@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +98,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -124,6 +126,7 @@ import com.novapilot.agent.core.Conversation
 import com.novapilot.agent.core.ImageSupport
 import com.novapilot.agent.core.MessageRole
 import com.novapilot.agent.core.MessageStatus
+import com.novapilot.agent.core.ModeSwipe
 import com.novapilot.agent.core.PendingConfirmation
 import com.novapilot.agent.core.ProviderPresets
 import com.novapilot.agent.core.TaskPhase
@@ -410,7 +413,29 @@ fun ChatScreen(
             chatGenerating = mode == AssistantMode.CHAT && chatState.generating,
             onSelect = ::selectMode
         )
-        Box(Modifier.weight(1f)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                // v1.8.9：在消息区/空白区左右滑动即可在「对话模式 ↔ 工作模式」间切换，不必点顶部标签。
+                .pointerInput(mode, busyInMode, preparing) {
+                    val thresholdPx = 72.dp.toPx()
+                    var dragTotal = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragTotal = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragTotal += dragAmount
+                        },
+                        onDragEnd = {
+                            val target = ModeSwipe.targetMode(mode, dragTotal, thresholdPx)
+                            dragTotal = 0f
+                            if (target != null) selectMode(target)
+                        },
+                        onDragCancel = { dragTotal = 0f }
+                    )
+                }
+        ) {
             if (mode == AssistantMode.WORK) {
                 if (conversation == null || messages.isEmpty()) {
                     // 工作模式顶层欢迎区已按要求清空：不再显示 API / 无障碍 / 后台守护等状态卡片

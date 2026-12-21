@@ -61,12 +61,12 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-private enum class LiveInputSource { TEXT, VOICE, VOICE_PROVISIONAL }
+private enum class LiveInputSource { TEXT, VOICE }
 
 /**
  * 实时互动会话控制器（Skydive 风格，正常 API 极速闭环）：
  * - 固定使用当前生效的 OpenAI 兼容接口与视觉模型（不需要也不保存 Realtime Key）；
- * - 连续语音：默认内置离线中文（Vosk 中文小模型，不依赖系统语音服务），也可在设置切回系统 SpeechRecognizer；短停顿后先做，最终结果不同再打断重规划；
+ * - 连续语音：默认内置离线中文（Vosk 中文小模型，不依赖系统语音服务），也可在设置切回系统 SpeechRecognizer；v1.8.9 起只在语音最终断句结果出来后执行整句指令（不再按半句临时结果提前动手/打断重做）；
  * - 快速文字：随时输入，立即取消旧任务并重新观察；
  * - 每次动作后由引擎按控件树变化自适应等待，并以精简提示词/步骤历史加速下一轮思考；
  * - 屏幕标注 + 悬浮状态：状态通过 StateFlow 推给悬浮 HUD 与 LiveScreen。
@@ -111,9 +111,6 @@ class LiveController(
     private var screenVocabJob: Job? = null
     @Volatile
     private var screenVocab: List<String> = emptyList()
-    private var partialDebounceJob: Job? = null
-    private var provisionalText: String = ""
-    private var lastProvisionalSubmitted: String = ""
 
     private var tts: TextToSpeech? = null
     @Volatile
@@ -160,8 +157,6 @@ class LiveController(
         generation = 0
         lastObservationWidth = 0
         lastObservationHeight = 0
-        provisionalText = ""
-        lastProvisionalSubmitted = ""
         bargeReadyLogged = false
         sessionActive = true
 
@@ -388,7 +383,7 @@ private fun startVoice() {
             if (needsRebuild) voice?.restart() else voice?.resume()
             if (current.speaking) startBargeMonitorForCurrentUtterance()
         }
-        addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "边说边做：停顿后先执行，继续说会打断并更新指令。")
+        addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "说完一整句、识别定稿后才执行；执行或播报时再次开口可立即打断。")
         return null
     }
 
@@ -408,7 +403,6 @@ private fun startVoice() {
             enableVoice()
             return
         }
-        partialDebounceJob?.cancel()
         stopBargeMonitor()
         voice?.pause()
         _state.update {
@@ -429,7 +423,6 @@ private fun startVoice() {
     fun pauseLive(reason: String = "你已暂停实时互动。") {
         if (!sessionActive) return
         pausedFlag = true
-        partialDebounceJob?.cancel()
         // 暂停时立即停止正在播报的语音，不再让 AI 继续说下去
         stopSpeechForUserInterrupt(resumeVoice = true)
         if (pauseDeferred == null) pauseDeferred = CompletableDeferred()
@@ -461,15 +454,13 @@ private fun startVoice() {
         }
         addLog(LiveSpeaker.SYSTEM, "继续实时互动")
         val text = instruction?.trim().orEmpty()
-        if (text.isNotEmpty()) submitInstructionInternal(text, LiveInputSource.TEXT, provisional = false)
+        if (text.isNotEmpty()) submitInstructionInternal(text, LiveInputSource.TEXT)
     }
 
     fun stop(reason: String = "你已结束实时互动。") {
         if (!sessionActive) return
         sessionActive = false
         generation += 1
-        partialDebounceJob?.cancel()
-        partialDebounceJob = null
         screenVocabJob?.cancel()
         screenVocabJob = null
         screenVocab = emptyList()
@@ -518,7 +509,7 @@ private fun startVoice() {
         val text = raw.trim()
         if (!sessionActive || text.isEmpty()) return
         when (val command = LiveIntentParser.parse(text)) {
-            LiveCommand.INSTRUCTION -> submitInstructionInternal(text, LiveInputSource.TEXT, provisional = false)
+            LiveCommand.INSTRUCTION -> submitInstructionInternal(text, LiveInputSource.TEXT)
             else -> executeCommand(command, "文字")
         }
     }
@@ -549,7 +540,7 @@ private fun startVoice() {
         }
     }
 
-    private fun submitInstructionInternal(text: String, source: LiveInputSource, provisional: Boolean) {
+    private fun submitInstructionInternal(text: String, source: LiveInputSource) {
         if (!sessionActive) return
         // 用户用文字或新语音下达指令时，立即打断仍在播放的 TTS 并恢复收音
         stopSpeechForUserInterrupt(resumeVoice = true)
@@ -586,12 +577,7 @@ private fun startVoice() {
                 lastUpdateAt = now
             )
         }
-        if (!provisional) {
-            addLog(LiveSpeaker.USER, text, if (source == LiveInputSource.VOICE) "语音指令" else "快速文字指令")
-        } else {
-            provisionalText = text
-            addLog(LiveSpeaker.USER, text, "语音（边说边做）")
-        }
+        addLog(LiveSpeaker.USER, text, if (source == LiveInputSource.VOICE) "语音指令" else "快速文字指令")
         runJob = scope.launch(Dispatchers.IO) {
             try {
                 previous?.cancelAndJoin()
@@ -599,11 +585,11 @@ private fun startVoice() {
                 // 旧任务被新指令取消属于正常流程
             }
             if (gen != generation || !sessionActive) return@launch
-            runInstruction(text, gen, source == LiveInputSource.VOICE_PROVISIONAL)
+            runInstruction(text, gen)
         }
     }
 
-    private suspend fun runInstruction(task: String, gen: Int, voiceProvisional: Boolean) {
+    private suspend fun runInstruction(task: String, gen: Int) {
         val settings = settingsStore.settings.value.sanitized()
         val device = deviceProvider() ?: run {
             failRun(gen, "无障碍服务已断开，请到操控中心重新开启。")
@@ -650,10 +636,6 @@ private fun startVoice() {
                 }
                 return device.execute(action)
             }
-        }
-
-        if (voiceProvisional) {
-            addLog(LiveSpeaker.SYSTEM, "已按当前语音理解先开始执行", "继续说完若内容有变化，会自动打断并按最终指令重做。")
         }
 
         val control = object : EngineControl {
@@ -894,33 +876,17 @@ private fun startVoice() {
 
 private fun handleVoicePartial(text: String) {
         if (!sessionActive) return
-        val settings = settingsStore.settings.value
         // 按当前屏幕内容纠正常见同音误识别（如联系人「李嘉」被听成「一家」）
         val corrected = correctByScreen(text).text.trim()
         if (corrected.isEmpty()) return
         if (shouldIgnoreAsSelfEcho(corrected)) return
+        // v1.8.9：临时结果只用于星轨球旁文字实时显示「听到：…」，绝不按半句话提前执行动作。
+        // 必须等语音最终断句结果（handleVoiceFinal）才提交完整指令，避免半句误触发、说到一半被打断重做。
         _state.update { it.copy(lastPartial = corrected, micError = "", lastUpdateAt = System.currentTimeMillis()) }
-        if (!settings.liveContinuousVoice || _state.value.micMuted) return
-        partialDebounceJob?.cancel()
-        val candidate = corrected
-        if (candidate.length < 3) return
-        partialDebounceJob = scope.launch(Dispatchers.Main.immediate) {
-            delay(AppSettings.LIVE_VOICE_DEBOUNCE_MS)
-            val settled = _state.value.lastPartial.trim()
-            if (!sessionActive || settled.isEmpty() || settled != candidate) return@launch
-            if (settled == lastProvisionalSubmitted) return@launch
-            // 停止/暂停这类短命令等最终结果再执行，避免半句话误触发
-            if (LiveIntentParser.parse(settled) != LiveCommand.INSTRUCTION) return@launch
-            lastProvisionalSubmitted = settled
-            provisionalText = settled
-            submitInstructionInternal(settled, LiveInputSource.VOICE_PROVISIONAL, provisional = true)
-        }
     }
 
     private fun handleVoiceFinal(text: String) {
         if (!sessionActive) return
-        partialDebounceJob?.cancel()
-        partialDebounceJob = null
         val raw = text.trim()
         if (raw.isEmpty()) return
         val correction = correctByScreen(raw)
@@ -934,30 +900,10 @@ private fun handleVoicePartial(text: String) {
         _state.update { it.copy(lastPartial = "", lastHeard = clean, micError = "", lastUpdateAt = System.currentTimeMillis()) }
         val command = LiveIntentParser.parse(clean)
         if (command != LiveCommand.INSTRUCTION) {
-            provisionalText = ""
-            lastProvisionalSubmitted = ""
             executeCommand(command, "语音")
             return
         }
-        val provisional = provisionalText
-        lastProvisionalSubmitted = ""
-        provisionalText = ""
-        if (provisional.isNotBlank() && LiveIntentParser.isSameUtterance(provisional, clean)) {
-            _state.update { it.copy(lastInstruction = clean, lastHeard = clean) }
-            replaceLastVoiceLog(clean, "语音")
-            return
-        }
-        submitInstructionInternal(clean, LiveInputSource.VOICE, provisional = false)
-    }
-
-    private fun replaceLastVoiceLog(text: String, detail: String) {
-        _state.update { state ->
-            val idx = state.transcript.indexOfLast { it.speaker == LiveSpeaker.USER && it.detail.startsWith("语音") }
-            if (idx < 0) return@update state
-            val updated = state.transcript.toMutableList()
-            updated[idx] = updated[idx].copy(text = text, detail = detail, timestamp = updated[idx].timestamp)
-            state.copy(transcript = updated)
-        }
+        submitInstructionInternal(clean, LiveInputSource.VOICE)
     }
 
     // endregion

@@ -7,6 +7,18 @@ enum class AssistantMode(val label: String, val shortLabel: String, val descript
     WORK("工作模式", "工作", "操控手机完成任务，同时记录过程供对话复盘")
 }
 
+/** v1.8.9 主界面左右滑动切换模式：按枚举顺序 [对话模式, 工作模式] 排列，左滑去下一个、右滑回上一个。 */
+object ModeSwipe {
+    fun targetMode(current: AssistantMode, dragDx: Float, thresholdPx: Float): AssistantMode? {
+        if (thresholdPx <= 0f || kotlin.math.abs(dragDx) < thresholdPx) return null
+        val modes = AssistantMode.entries
+        val index = modes.indexOf(current)
+        if (index < 0 || modes.size <= 1) return null
+        val nextIndex = if (dragDx < 0f) (index + 1) % modes.size else (index - 1 + modes.size) % modes.size
+        return modes[nextIndex].takeIf { it != current }
+    }
+}
+
 enum class ConfirmMode(val label: String, val summary: String) {
     SMART(
         "智能确认",
@@ -184,7 +196,7 @@ data class AppSettings(
     val liveRealtimeBaseUrl: String = DEFAULT_REALTIME_BASE_URL,
     val liveRealtimeApiKey: String = "",
     val liveRealtimeModel: String = DEFAULT_REALTIME_MODEL,
-    /** 持续监听麦克风：支持边说边做、随时打断；关闭后只用快速文字指令。 */
+    /** 持续监听麦克风：说完一整句、识别定稿后才执行，随时开口可打断播报；关闭后只用快速文字指令。 */
     val liveContinuousVoice: Boolean = true,
     /** 实时语音识别引擎：默认内置离线中文（不依赖系统服务），可切系统语音或豆包云端流式识别。 */
     val liveVoiceEngine: LiveVoiceEngine = LiveVoiceEngine.OFFLINE,

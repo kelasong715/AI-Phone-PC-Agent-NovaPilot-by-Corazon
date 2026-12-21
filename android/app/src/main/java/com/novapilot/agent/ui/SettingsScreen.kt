@@ -1862,8 +1862,8 @@ private fun LiveSettingsCard(
         Spacer(Modifier.height(8.dp))
         ToggleSettingRow(
             icon = Icons.Rounded.GraphicEq,
-            title = "持续语音监听（边说边做）",
-            description = "持续收音、自动断句；随时开口可打断星控播报。",
+            title = "持续语音监听（整句识别后执行）",
+            description = "持续收音、自动断句；说完一整句识别定稿后才执行，不按半句话提前动手；随时开口可打断星控播报。",
             checked = draft.liveContinuousVoice,
             accent = NovaColors.Cyan,
             onCheckedChange = { enabled -> onUpdate { it.copy(liveContinuousVoice = enabled) } }

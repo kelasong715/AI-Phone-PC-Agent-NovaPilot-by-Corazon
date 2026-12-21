@@ -379,6 +379,44 @@ data class LiveUiState(
             LivePhase.PAUSED -> "已暂停，点击继续或直接说话"
             LivePhase.ERROR -> "需要处理：${error.ifBlank { "运行出错" }}"
         }
+
+    /** 悬浮星轨球旁常驻文字：第一行——当前到底处于哪个阶段。 */
+    val stageLabelTitle: String
+        get() = when {
+            !active -> ""
+            pendingConfirmation != null -> "等你确认"
+            paused || phase == LivePhase.PAUSED -> "已暂停"
+            phase == LivePhase.ERROR -> "出错了"
+            phase == LivePhase.CONNECTING -> "连接模型…"
+            phase == LivePhase.LISTENING && speaking -> "正在播报…"
+            phase == LivePhase.LISTENING && (!micEnabled || micMuted) -> "麦克风未开"
+            phase == LivePhase.LISTENING -> "正在听你说…"
+            phase == LivePhase.PREPARING -> "准备中（还没开始思考）"
+            phase == LivePhase.THINKING -> "大模型思考中…"
+            phase == LivePhase.ACTING -> "执行动作中…"
+            else -> overlayTitle
+        }
+
+    /** 悬浮星轨球旁常驻文字：第二行——这一阶段正在做什么、听到了什么或该怎么操作。 */
+    val stageLabelDetail: String
+        get() = when {
+            !active -> ""
+            pendingConfirmation != null -> pendingConfirmation.actionSummary
+            paused || phase == LivePhase.PAUSED -> statusText.ifBlank { "点小球展开「继续 / 停止」" }
+            phase == LivePhase.ERROR -> error.ifBlank { statusText }
+            phase == LivePhase.CONNECTING -> statusText.ifBlank { "正在联系模型接口" }
+            phase == LivePhase.LISTENING && speaking -> "直接说「停」或新指令即可打断"
+            phase == LivePhase.LISTENING && (!micEnabled || micMuted) -> "语音未开；可在实时页开麦或输入文字"
+            phase == LivePhase.LISTENING ->
+                if (lastPartial.isNotBlank()) "听到：${lastPartial.trim()}"
+                else "说完自动开始；回复时也能开口打断"
+            phase == LivePhase.PREPARING -> statusText.ifBlank { "已收到，正在读取屏幕…" }
+            phase == LivePhase.THINKING ->
+                statusText.takeIf { it.isNotBlank() && it != stageLabelTitle }
+                    ?: "已发出请求，等待模型回复"
+            phase == LivePhase.ACTING -> currentAction.ifBlank { statusText.ifBlank { "正在操作屏幕" } }
+            else -> statusText
+        }
 }
 
 data class LiveSettlePlan(

@@ -16,6 +16,7 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -38,13 +39,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 实时互动悬浮层（v1.8.5 星空质感星轨球 + 就地控制面板）：
- * 1) 左上角只有一颗 72dp 透明悬浮星轨球（无对话框/胶囊背景/文字）：
- *    - 倾听（接收语音）：整颗星轨球做呼吸式放大/缩小，同时星轨以 12s～20s 慢周期轻轻转动；
- *    - 播报：偏紫、呼吸略快，星轨同样慢转；
- *    - 思考/干活（连接、思考、执行）：三条星轨以 2s / 3s / 4s 周期相反方向快速旋转；
+ * 实时互动悬浮层（v1.8.9 星空质感星轨球 + 常驻阶段文字 + 就地控制面板）：
+ * 1) 左上角一颗 72dp 透明悬浮星轨球，下方紧贴一块 226×46dp 的半透明两行文字牌，实时显示当前阶段与细节：
+ *    - 倾听（接收语音）：整颗星轨球做呼吸式放大/缩小，同时星轨以 12s～20s 慢周期轻轻转动；文字「正在听你说… / 听到：…」；
+ *    - 准备（已收到、读屏/拼提示词，还没请求大模型）：保持呼吸 + 星轨慢转；文字「准备中（还没开始思考）」；
+ *    - 播报：偏紫、呼吸略快，星轨同样慢转；文字「正在播报… / 直接说「停」或新指令即可打断」；
+ *    - 思考/干活（连接、思考、执行）：三条星轨以 2s / 3s / 4s 周期相反方向快速旋转；文字「大模型思考中…」或「执行动作中…」；
  *    - 暂停：灰蓝静止；出错/待确认：红橙或琥珀色脉冲；
- *    - 单指拖动可移动位置；单击星轨球就地展开一个小巧的「暂停/继续 · 停止」面板，不再直接跳回 App。
+ *    - 单指拖动可移动位置（文字牌跟随）；单击星轨球就地展开一个小巧的「暂停/继续 · 停止」面板，不再直接跳回 App。
  * 2) 全屏透明标注层（不拦截触摸）：绘制 AI 通过 annotate 动作发来的圆圈/方框/箭头/标点及文字。
  * 使用 TYPE_ACCESSIBILITY_OVERLAY，无需普通悬浮窗权限。
  */
@@ -65,10 +67,13 @@ class LiveHudOverlay(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val starOrb = StarOrbHudView(service)
+    private val stageLabel = StageLabelView(service)
     private val controlPanel = OrbControlPanelView(service)
     private val annotationCanvas = AnnotationCanvasView(service)
 
     private val orbSize = dp(72)
+    private val labelWidth = dp(226)
+    private val labelHeight = dp(46)
     private val panelWidth = dp(108)
     private val panelHeight = dp(88)
 
@@ -83,6 +88,20 @@ class LiveHudOverlay(
         height = orbSize
         x = dp(4)
         y = dp(30)
+    }
+
+    private val labelParams = WindowManager.LayoutParams().apply {
+        type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        format = PixelFormat.TRANSLUCENT
+        flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        gravity = Gravity.TOP or Gravity.START
+        width = labelWidth
+        height = labelHeight
+        x = dp(4)
+        y = dp(104)
     }
 
     private val panelParams = WindowManager.LayoutParams().apply {
@@ -110,6 +129,7 @@ class LiveHudOverlay(
     }
 
     private var hudAdded = false
+    private var labelAdded = false
     private var annotationAdded = false
     private var panelAdded = false
     private var panelPaused = false
@@ -123,7 +143,14 @@ class LiveHudOverlay(
             return
         }
         showHud()
-        starOrb.setOrbMode(resolveMode(state))
+        val mode = resolveMode(state)
+        starOrb.setOrbMode(mode)
+        stageLabel.update(
+            title = state.stageLabelTitle,
+            detail = state.stageLabelDetail,
+            accent = stageAccent(state, mode)
+        )
+        layoutStageLabel()
         val nowPaused = state.paused || state.phase == LivePhase.PAUSED
         if (panelPaused != nowPaused) {
             panelPaused = nowPaused
@@ -148,6 +175,16 @@ class LiveHudOverlay(
         else -> OrbMode.WORKING
     }
 
+    private fun stageAccent(state: LiveUiState, mode: OrbMode): Int = when {
+        state.pendingConfirmation != null -> 0xFFFFC66D.toInt()
+        state.paused || state.phase == LivePhase.PAUSED -> 0xFF9FB0C8.toInt()
+        state.phase == LivePhase.ERROR -> 0xFFFF8A9A.toInt()
+        state.phase == LivePhase.THINKING || state.phase == LivePhase.ACTING || state.phase == LivePhase.CONNECTING -> 0xFFFFD27F.toInt()
+        state.phase == LivePhase.PREPARING -> 0xFF8FE9FF.toInt()
+        mode == OrbMode.SPEAKING -> 0xFFC6A8FF.toInt()
+        else -> 0xFF8FE9FF.toInt()
+    }
+
     private fun showHud() {
         if (hudAdded) return
         // 每次开始实时互动都回到左上角；用户拖动后只在本次会话内记住位置。
@@ -157,10 +194,47 @@ class LiveHudOverlay(
             wm.addView(starOrb, hudParams)
             hudAdded = true
         }.onFailure { hudAdded = false }
+        showStageLabel()
+    }
+
+    private fun showStageLabel() {
+        if (!hudAdded || labelAdded) return
+        layoutStageLabelParams()
+        runCatching {
+            wm.addView(stageLabel, labelParams)
+            labelAdded = true
+        }.onFailure { labelAdded = false }
+    }
+
+    /** 阶段文字紧贴星轨球：优先放在球下方；球拖到屏幕底部时改放球上方，避免被屏幕边缘裁掉。 */
+    private fun layoutStageLabel() {
+        if (!hudAdded || !labelAdded) return
+        layoutStageLabelParams()
+        runCatching { wm.updateViewLayout(stageLabel, labelParams) }
+    }
+
+    private fun layoutStageLabelParams() {
+        val metrics = service.resources.displayMetrics
+        val screenW = metrics.widthPixels
+        val screenH = metrics.heightPixels
+        val edge = dp(4)
+        val gap = dp(2)
+        val maxX = (screenW - labelWidth - edge).coerceAtLeast(edge)
+        labelParams.x = (hudParams.x + orbSize / 2 - labelWidth / 2).coerceIn(edge, maxX)
+        val below = hudParams.y + orbSize + gap
+        labelParams.y = if (below + labelHeight <= screenH - edge) {
+            below
+        } else {
+            (hudParams.y - labelHeight - gap).coerceAtLeast(edge)
+        }
     }
 
     private fun hideHud() {
         hidePanel()
+        if (labelAdded) {
+            runCatching { wm.removeView(stageLabel) }
+            labelAdded = false
+        }
         if (!hudAdded) return
         runCatching { wm.removeView(starOrb) }
         hudAdded = false
@@ -365,6 +439,7 @@ class LiveHudOverlay(
                         hudParams.x = (startX + dx.toInt()).coerceIn(0, maxX)
                         hudParams.y = (startY + dy.toInt()).coerceIn(0, maxY)
                         if (hudAdded) runCatching { wm.updateViewLayout(this@StarOrbHudView, hudParams) }
+                        layoutStageLabel()
                     }
                     return true
                 }
@@ -810,6 +885,81 @@ class LiveHudOverlay(
                 barW / 2f, barW / 2f, glyphPaint
             )
             canvas.drawCircle(cx, cy + r * 0.36f, r * 0.14f, glyphPaint)
+        }
+    }
+
+    /**
+     * v1.8.9 贴在星轨球下方的两行阶段文字（226×46dp、不拦截触摸）：
+     * 第一行是当前阶段（正在听 / 准备中（还没开始思考）/ 大模型思考中 / 执行动作中 / 正在播报 / 已暂停 / 等你确认 / 出错了），
+     * 第二行是这一阶段的细节（听到的半句、当前动作、错误原因、如何打断等），让用户随时知道它到底在做什么。
+     */
+    private inner class StageLabelView(context: Context) : View(context) {
+        private val densityPx = resources.displayMetrics.density
+        private val scaledDensity = resources.displayMetrics.scaledDensity
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f * densityPx
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFF4F8FF.toInt()
+            textSize = 13f * scaledDensity
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFB9C8DE.toInt()
+            textSize = 10.5f * scaledDensity
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        private val titleEllipsizePaint = TextPaint(titlePaint)
+        private val detailEllipsizePaint = TextPaint(detailPaint)
+        private val rect = RectF()
+        private var title = ""
+        private var detail = ""
+        private var accent = 0xFF8FE9FF.toInt()
+
+        init {
+            contentDescription = "星控阶段状态"
+        }
+
+        fun update(title: String, detail: String, accent: Int) {
+            if (title == this.title && detail == this.detail && accent == this.accent) return
+            this.title = title
+            this.detail = detail
+            this.accent = accent
+            contentDescription = if (detail.isBlank()) "星控阶段：$title" else "星控阶段：$title，$detail"
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val pad = 1f * densityPx
+            val radius = 12f * densityPx
+            rect.set(pad, pad, w - pad, h - pad)
+            bgPaint.color = 0xD40B1122.toInt()
+            canvas.drawRoundRect(rect, radius, radius, bgPaint)
+            borderPaint.color = (accent and 0x00FFFFFF) or 0x55000000
+            canvas.drawRoundRect(rect, radius, radius, borderPaint)
+
+            val dotCx = 12f * densityPx
+            val dotCy = h * 0.34f
+            dotPaint.color = accent
+            canvas.drawCircle(dotCx, dotCy, 3.2f * densityPx, dotPaint)
+
+            val textX = 21f * densityPx
+            val rightPad = 10f * densityPx
+            val maxTextW = (w - textX - rightPad).coerceAtLeast(1f)
+            val titleBase = h * 0.42f - (titlePaint.fontMetrics.ascent + titlePaint.fontMetrics.descent) / 2f
+            val clippedTitle = TextUtils.ellipsize(title, titleEllipsizePaint, maxTextW, TextUtils.TruncateAt.END)
+            canvas.drawText(clippedTitle, 0, clippedTitle.length, textX, titleBase, titlePaint)
+
+            val detailBase = h * 0.76f - (detailPaint.fontMetrics.ascent + detailPaint.fontMetrics.descent) / 2f
+            val clippedDetail = TextUtils.ellipsize(detail, detailEllipsizePaint, maxTextW, TextUtils.TruncateAt.END)
+            canvas.drawText(clippedDetail, 0, clippedDetail.length, textX, detailBase, detailPaint)
         }
     }
 
