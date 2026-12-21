@@ -5,10 +5,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
@@ -125,12 +127,20 @@ class LiveHudOverlay(
         subtitleView.visibility = if (sub.isBlank()) View.GONE else View.VISIBLE
         metaView.text = buildMeta(state)
 
+        val micLive = state.micEnabled && !state.micMuted
         micButton.text = when {
             !state.micEnabled -> "开麦"
             state.micMuted -> "开麦"
+            !state.micListening && !state.speaking -> "重连"
             else -> "静音"
         }
-        micButton.setTextColor(if (state.micEnabled && !state.micMuted) Color.parseColor("#5FE8FF") else Color.parseColor("#9FB2CC"))
+        micButton.setTextColor(
+            when {
+                micLive && state.micListening -> Color.parseColor("#5FE8FF")
+                micLive && !state.speaking -> Color.parseColor("#FFD27A")
+                else -> Color.parseColor("#9FB2CC")
+            }
+        )
         pauseButton.text = if (state.paused) "继续" else "暂停"
         pauseButton.visibility = if (state.phase == LivePhase.ERROR) View.GONE else View.VISIBLE
 
@@ -163,25 +173,30 @@ class LiveHudOverlay(
         )
         if (state.currentStep > 0) parts.add("第 ${state.currentStep} 步")
         if (state.lastLatencyMs > 0) parts.add("${state.lastLatencyMs}ms")
+        if (state.visualMode == com.novapilot.agent.core.LiveVisualMode.LISTENING &&
+            state.micEnabled && !state.micMuted && !state.micListening && !state.speaking
+        ) {
+            parts.add("语音重连中")
+        }
         return parts.joinToString(" · ")
     }
 
     private fun buildViews() {
         val bg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(20).toFloat()
+            cornerRadius = dp(16).toFloat()
             setColor(Color.parseColor("#F2121C31"))
             setStroke(dp(1), Color.parseColor("#555FE8FF"))
         }
         root.orientation = LinearLayout.VERTICAL
         root.background = bg
-        root.setPadding(dp(12), dp(9), dp(10), dp(9))
+        root.setPadding(dp(12), dp(10), dp(10), dp(10))
         root.elevation = dp(10).toFloat()
 
         dragArea.orientation = LinearLayout.HORIZONTAL
         dragArea.gravity = Gravity.CENTER_VERTICAL
         dragArea.setPadding(0, 0, 0, 0)
-        dragArea.addView(pulseDot, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        dragArea.addView(pulseDot, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(7) })
 
         val textColumn = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -332,39 +347,56 @@ class LiveHudOverlay(
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
-    /**
-     * 悬浮条左侧状态点，与主界面 LiveOrb 保持同一套语言：
-     * - 倾听：慢速扩散涟漪 + 三根声波短柱（播报时转紫）；
-     * - 干活：高速旋转双星环 + 轨道光点（连接/思考/执行统一）；
-     * - 待机/暂停/出错：静态标识。
+/**
+     * 悬浮条左侧 Skydive 云朵状态灯（v1.8.2）：
+     * - 倾听：8 瓣浅蓝云朵呼吸式微缩放（播报转紫）；
+     * - 干活：整朵云持续旋转；
+     * - 待机/暂停/出错：各自配色与符号。
      */
     private class LivePulseDotView(context: Context) : View(context) {
         private val density = resources.displayMetrics.density
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
         }
+        private val blobPath = Path()
+        private val glyphPath = Path()
+        private val xs = FloatArray(BLOB_POINTS)
+        private val ys = FloatArray(BLOB_POINTS)
         private var phase = LivePhase.IDLE
         private var speaking = false
-        private var color = Color.parseColor("#5FE8FF")
         private var animating = false
+        private var gradListening: Shader? = null
+        private var gradSpeaking: Shader? = null
+        private var gradWorking: Shader? = null
+        private var gradIdle: Shader? = null
+        private var gradPaused: Shader? = null
+        private var gradError: Shader? = null
 
         fun setPhase(phase: LivePhase, speaking: Boolean = false) {
             if (this.phase == phase && this.speaking == speaking) return
             this.phase = phase
             this.speaking = speaking
-            color = when (phase) {
-                LivePhase.LISTENING -> if (speaking) Color.parseColor("#B79CFF") else Color.parseColor("#5FE8FF")
-                LivePhase.CONNECTING, LivePhase.THINKING -> Color.parseColor("#5FE8FF")
-                LivePhase.ACTING -> Color.parseColor("#8CFFB5")
-                LivePhase.PAUSED -> Color.parseColor("#9FB2CC")
-                LivePhase.ERROR -> Color.parseColor("#FF7A86")
-                LivePhase.IDLE -> Color.parseColor("#627793")
-            }
             animating = phase == LivePhase.LISTENING || phase == LivePhase.CONNECTING ||
                 phase == LivePhase.THINKING || phase == LivePhase.ACTING
             invalidate()
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = min(w, h) * 0.40f
+            fun gradient(top: Int, bottom: Int): Shader =
+                LinearGradient(cx - r, cy - r, cx + r, cy + r, top, bottom, Shader.TileMode.CLAMP)
+            gradListening = gradient(0xFFA9F0FF.toInt(), 0xFF3F73F4.toInt())
+            gradSpeaking = gradient(0xFFD3C1FF.toInt(), 0xFF6F72F5.toInt())
+            gradWorking = gradient(0xFF8CF5FF.toInt(), 0xFF4A5CF4.toInt())
+            gradIdle = gradient(0xFFADE4FF.toInt(), 0xFF5D7FE8.toInt())
+            gradPaused = gradient(0xFFC5D2E2.toInt(), 0xFF73839B.toInt())
+            gradError = gradient(0xFFFFB8C0.toInt(), 0xFFD94D68.toInt())
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -372,95 +404,195 @@ class LiveHudOverlay(
             val cx = width / 2f
             val cy = height / 2f
             val s = min(width, height).toFloat()
+            if (s <= 0f) return
             val t = (SystemClock.uptimeMillis() % 60_000L) / 1000f
-            when (phase) {
-                LivePhase.LISTENING -> drawListening(canvas, cx, cy, s, t)
-                LivePhase.CONNECTING, LivePhase.THINKING, LivePhase.ACTING -> drawWorking(canvas, cx, cy, s, t)
-                LivePhase.PAUSED -> drawPaused(canvas, cx, cy, s)
-                LivePhase.ERROR -> drawError(canvas, cx, cy, s)
-                LivePhase.IDLE -> drawIdle(canvas, cx, cy, s)
+            val mode = when {
+                phase == LivePhase.PAUSED -> Mode.PAUSED
+                phase == LivePhase.ERROR -> Mode.ERROR
+                phase == LivePhase.CONNECTING || phase == LivePhase.THINKING || phase == LivePhase.ACTING -> Mode.WORKING
+                phase == LivePhase.IDLE -> Mode.IDLE
+                else -> Mode.LISTENING
+            }
+            val period = when (mode) {
+                Mode.LISTENING -> if (speaking) 1.15f else 1.5f
+                Mode.WORKING -> 1.5f
+                Mode.IDLE -> 2.6f
+                Mode.PAUSED -> 2.6f
+                Mode.ERROR -> 1.8f
+            }
+            val breath = ((sin(t / period * Math.PI * 2.0).toFloat()) + 1f) / 2f
+            val scale = when (mode) {
+                Mode.LISTENING -> if (speaking) 0.90f + 0.075f * breath else 0.90f + 0.065f * breath
+                Mode.WORKING -> 0.93f + 0.025f * breath
+                Mode.IDLE -> 0.94f + 0.02f * breath
+                Mode.PAUSED -> 0.88f
+                Mode.ERROR -> 0.90f + 0.02f * breath
+            }
+            val rotDeg = if (mode == Mode.WORKING) (t * 360f / 2.4f) % 360f else 0f
+            val rotRad = Math.toRadians(rotDeg.toDouble()).toFloat()
+            val r = s * 0.38f * scale
+
+            val glow: Int
+            val glyph: Int
+            when (mode) {
+                Mode.LISTENING -> if (speaking) {
+                    glow = 0xFFB79CFF.toInt()
+                    glyph = 0xFF140B45.toInt()
+                } else {
+                    glow = 0xFF5FE8FF.toInt()
+                    glyph = 0xFF0D0D45.toInt()
+                }
+                Mode.WORKING -> {
+                    glow = 0xFF4BEAFF.toInt()
+                    glyph = 0xFF0A0B42.toInt()
+                }
+                Mode.IDLE -> {
+                    glow = 0xFF6FD8FF.toInt()
+                    glyph = 0xFF121444.toInt()
+                }
+                Mode.PAUSED -> {
+                    glow = 0xFF9FB2CC.toInt()
+                    glyph = 0xFF111A2C.toInt()
+                }
+                Mode.ERROR -> {
+                    glow = 0xFFFF7A86.toInt()
+                    glyph = 0xFFFFFFFF.toInt()
+                }
+            }
+
+            // 外光晕 + 主云朵
+            buildBlob(cx, cy, r * (1.12f + 0.02f * breath), rotRad * 0.45f)
+            fillPaint.shader = null
+            fillPaint.color = glow
+            fillPaint.alpha = when (mode) {
+                Mode.WORKING -> 92
+                Mode.PAUSED -> 34
+                else -> 62
+            }
+            canvas.drawPath(blobPath, fillPaint)
+
+            buildBlob(cx, cy, r, rotRad)
+            fillPaint.shader = when (mode) {
+                Mode.LISTENING -> if (speaking) gradSpeaking else gradListening
+                Mode.WORKING -> gradWorking
+                Mode.IDLE -> gradIdle
+                Mode.PAUSED -> gradPaused
+                Mode.ERROR -> gradError
+            }
+            fillPaint.alpha = 255
+            canvas.drawPath(blobPath, fillPaint)
+            fillPaint.shader = null
+
+            // 双层高光描边
+            strokePaint.shader = null
+            strokePaint.color = Color.WHITE
+            strokePaint.alpha = 225
+            strokePaint.strokeWidth = max(1.3f * density, r * 0.11f)
+            canvas.drawPath(blobPath, strokePaint)
+            buildBlob(cx, cy, r * 0.88f, rotRad)
+            strokePaint.alpha = 120
+            strokePaint.strokeWidth = 0.9f * density
+            canvas.drawPath(blobPath, strokePaint)
+            strokePaint.alpha = 255
+
+            // 中心符号：播放 / 暂停 / 警示
+            when (mode) {
+                Mode.PAUSED -> drawPause(canvas, cx, cy, r, glyph)
+                Mode.ERROR -> drawError(canvas, cx, cy, r, glyph)
+                else -> drawPlay(
+                    canvas, cx, cy, r, rotRad, glyph,
+                    if (speaking) 1f + 0.04f * breath else 1f
+                )
             }
             if (animating) postInvalidateOnAnimation()
         }
 
-        private fun drawListening(canvas: Canvas, cx: Float, cy: Float, s: Float, t: Float) {
-            // 两圈慢速扩散涟漪
-            for (i in 0 until 2) {
-                val fraction = ((t / 1.9f) + i * 0.5f) % 1f
-                val radius = s * (0.24f + 0.26f * fraction)
-                val alpha = ((1f - fraction) * (if (speaking) 210f else 160f)).toInt().coerceIn(0, 255)
-                ringPaint.strokeWidth = 1.3f * density
-                ringPaint.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
-                canvas.drawCircle(cx, cy, radius, ringPaint)
-            }
-            // 三根对称声波短柱
-            val barW = s * 0.10f
-            val gap = s * 0.18f
+        private fun drawPlay(
+            canvas: Canvas,
+            cx: Float,
+            cy: Float,
+            r: Float,
+            rotationRad: Float,
+            color: Int,
+            scale: Float
+        ) {
+            val ax = -0.24f * r * scale
+            val bx = 0.42f * r * scale
+            val halfH = 0.35f * r * scale
+            val ca = cos(rotationRad.toDouble()).toFloat()
+            val sa = sin(rotationRad.toDouble()).toFloat()
+            fun rx(localX: Float, localY: Float) = cx + localX * ca - localY * sa
+            fun ry(localX: Float, localY: Float) = cy + localX * sa + localY * ca
+            glyphPath.reset()
+            glyphPath.moveTo(rx(ax, -halfH), ry(ax, -halfH))
+            glyphPath.lineTo(rx(ax, halfH), ry(ax, halfH))
+            glyphPath.lineTo(rx(bx, 0f), ry(bx, 0f))
+            glyphPath.close()
+            fillPaint.shader = null
             fillPaint.color = color
-            val amp = if (speaking) 1f else 0.72f
-            for (i in 0 until 3) {
-                val wave = kotlin.math.sin(t * 5.2f + i * 1.1f).toFloat()
-                val envelope = 1f - kotlin.math.abs(i - 1) * 0.32f
-                val bh = s * (0.14f + amp * 0.26f * (0.4f + 0.6f * kotlin.math.abs(wave)) * envelope)
-                val x = cx + (i - 1) * gap
+            fillPaint.alpha = 255
+            strokePaint.color = color
+            strokePaint.alpha = 255
+            strokePaint.strokeWidth = r * 0.17f
+            canvas.drawPath(glyphPath, strokePaint)
+            canvas.drawPath(glyphPath, fillPaint)
+        }
+
+        private fun drawPause(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
+            fillPaint.shader = null
+            fillPaint.color = color
+            fillPaint.alpha = 255
+            val barW = r * 0.18f
+            val barH = r * 0.58f
+            val offset = r * 0.23f
+            for (sign in listOf(-1f, 1f)) {
+                val left = cx + sign * offset - barW / 2f
                 canvas.drawRoundRect(
-                    x - barW / 2f, cy - bh / 2f, x + barW / 2f, cy + bh / 2f,
+                    left, cy - barH / 2f, left + barW, cy + barH / 2f,
                     barW / 2f, barW / 2f, fillPaint
                 )
             }
         }
 
-        private fun drawWorking(canvas: Canvas, cx: Float, cy: Float, s: Float, t: Float) {
-            val r = s * 0.40f
-            // 顺时针快速彗尾弧
-            ringPaint.strokeWidth = 1.8f * density
-            ringPaint.color = color
-            canvas.save()
-            canvas.rotate((t * 420f) % 360f, cx, cy)
-            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -30f, 168f, false, ringPaint)
-            canvas.restore()
-            // 逆时针细弧
-            ringPaint.strokeWidth = 1.2f * density
-            ringPaint.color = Color.argb(185, 167, 139, 250)
-            canvas.save()
-            canvas.rotate(-(t * 230f) % 360f, cx, cy)
-            val r2 = s * 0.30f
-            canvas.drawArc(cx - r2, cy - r2, cx + r2, cy + r2, 40f, 120f, false, ringPaint)
-            canvas.restore()
-            // 中心旋转菱形脉冲核心
-            canvas.save()
-            canvas.rotate((t * 200f) % 360f, cx, cy)
-            val core = s * (0.15f + 0.025f * kotlin.math.sin(t * 6f).toFloat())
+        private fun drawError(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
+            fillPaint.shader = null
             fillPaint.color = color
-            canvas.drawRect(cx - core, cy - core, cx + core, cy + core, fillPaint)
-            fillPaint.color = Color.parseColor("#0A1222")
-            canvas.drawRect(cx - core * 0.45f, cy - core * 0.45f, cx + core * 0.45f, cy + core * 0.45f, fillPaint)
-            canvas.restore()
+            fillPaint.alpha = 255
+            val barW = r * 0.18f
+            canvas.drawRoundRect(
+                cx - barW / 2f, cy - r * 0.36f, cx + barW / 2f, cy + r * 0.10f,
+                barW / 2f, barW / 2f, fillPaint
+            )
+            canvas.drawCircle(cx, cy + r * 0.29f, r * 0.105f, fillPaint)
         }
 
-        private fun drawPaused(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-            fillPaint.color = color
-            val w = s * 0.10f
-            val h = s * 0.34f
-            canvas.drawRoundRect(cx - s * 0.15f, cy - h / 2f, cx - s * 0.15f + w, cy + h / 2f, w / 2f, w / 2f, fillPaint)
-            canvas.drawRoundRect(cx + s * 0.05f, cy - h / 2f, cx + s * 0.05f + w, cy + h / 2f, w / 2f, w / 2f, fillPaint)
+        private fun buildBlob(cx: Float, cy: Float, radius: Float, rotationRad: Float) {
+            for (index in 0 until BLOB_POINTS) {
+                val angle = index.toFloat() / BLOB_POINTS * (2.0 * Math.PI).toFloat()
+                val lobe = cos((8.0 * angle).toDouble()).toFloat()
+                val secondary = cos((4.0 * angle).toDouble()).toFloat()
+                val localRadius = radius * (0.88f + 0.10f * lobe + 0.018f * secondary)
+                val rotated = angle + rotationRad
+                xs[index] = cx + cos(rotated.toDouble()).toFloat() * localRadius
+                ys[index] = cy + sin(rotated.toDouble()).toFloat() * localRadius
+            }
+            blobPath.reset()
+            val last = BLOB_POINTS - 1
+            blobPath.moveTo((xs[last] + xs[0]) / 2f, (ys[last] + ys[0]) / 2f)
+            for (index in 0 until BLOB_POINTS) {
+                val next = (index + 1) % BLOB_POINTS
+                blobPath.quadTo(
+                    xs[index], ys[index],
+                    (xs[index] + xs[next]) / 2f, (ys[index] + ys[next]) / 2f
+                )
+            }
+            blobPath.close()
         }
 
-        private fun drawError(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-            ringPaint.strokeWidth = 1.6f * density
-            ringPaint.color = color
-            canvas.drawCircle(cx, cy, s * 0.38f, ringPaint)
-            fillPaint.color = color
-            canvas.drawRoundRect(cx - s * 0.055f, cy - s * 0.24f, cx + s * 0.055f, cy + s * 0.04f, s * 0.055f, s * 0.055f, fillPaint)
-            canvas.drawCircle(cx, cy + s * 0.20f, s * 0.06f, fillPaint)
-        }
+        private enum class Mode { LISTENING, WORKING, IDLE, PAUSED, ERROR }
 
-        private fun drawIdle(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-            ringPaint.strokeWidth = 1.2f * density
-            ringPaint.color = Color.argb(170, Color.red(color), Color.green(color), Color.blue(color))
-            canvas.drawCircle(cx, cy, s * 0.34f, ringPaint)
-            fillPaint.color = color
-            canvas.drawCircle(cx, cy, s * 0.13f, fillPaint)
+        private companion object {
+            const val BLOB_POINTS = 48
         }
     }
 

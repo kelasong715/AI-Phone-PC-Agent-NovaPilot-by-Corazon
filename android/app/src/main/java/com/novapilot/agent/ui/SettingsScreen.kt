@@ -1902,7 +1902,7 @@ private fun LiveSettingsCard(
 
         Spacer(Modifier.height(11.dp))
         Text(
-            text = "运行与思考逻辑：每轮携带最近 8 条短动作与压缩后的工具反馈；动作后先短等，再每 55ms 观察控件树，界面一变立刻进入下一轮；瞬时网络错误用 350→700→1400ms 短退避。动效分两套——倾听时是蓝色声波涟漪（播报转紫），连接/思考/执行统一为高速星环与雷达扫描。",
+            text = "运行与思考逻辑：每轮携带最近 8 条短动作与压缩后的工具反馈；动作后先短等，再每 55ms 观察控件树，界面一变立刻进入下一轮；瞬时网络错误用 350→700→1400ms 短退避。动效参考 Skydive：浅蓝渐变云朵核心，倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行统一为整朵云持续旋转。语音：固定中文识别，启动/收音/出结果三段看门狗，卡住会自动重建系统识别器；实时开麦时前台服务会升级为麦克风类型，切到别的 App 也能继续收音。",
             color = NovaColors.TextMuted,
             fontSize = 11.sp,
             lineHeight = 15.5.sp
@@ -1914,7 +1914,7 @@ private fun LiveSettingsCard(
                 ToggleSettingRow(
             icon = Icons.Rounded.GraphicEq,
             title = "持续语音监听（边说边做）",
-            description = "使用系统语音识别持续收音：一句话还没说完时先识别到的稳定内容会立即执行，后续说完若意思变化会自动打断并重规划。首次开启会申请麦克风权限。",
+            description = "使用系统语音识别持续收音（固定中文，自动重建卡住的识别器）：一句话还没说完时先识别到的稳定内容会立即执行，后续说完若意思变化会自动打断并重规划。实时开麦时会把前台服务切换为麦克风类型，切到其他 App 也能继续收音。首次开启会申请麦克风权限。",
             checked = draft.liveContinuousVoice,
             accent = NovaColors.Cyan,
             onCheckedChange = { enabled -> onUpdate { it.copy(liveContinuousVoice = enabled) } }

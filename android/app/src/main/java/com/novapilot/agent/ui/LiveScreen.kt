@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -90,6 +91,7 @@ import androidx.core.content.ContextCompat
 import com.novapilot.agent.app.AppController
 import com.novapilot.agent.core.AppSettings
 import com.novapilot.agent.core.LiveLogEntry
+import com.novapilot.agent.core.LiveOrbMotion
 import com.novapilot.agent.core.LivePhase
 import com.novapilot.agent.core.LiveSpeaker
 import com.novapilot.agent.core.LiveUiState
@@ -184,7 +186,7 @@ fun LiveScreen(
                 GradientTitle("实时互动", fontSize = 26)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Skydive 风格 · 边说边做 · 随时打断 · 屏幕标注",
+                    text = "Skydive 风格云朵 · 倾听呼吸 · 干活旋转 · 随时打断",
                     color = NovaColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -421,7 +423,7 @@ private fun IdleHeroCard(
     val modelName = settings.model.ifBlank { "未填模型" }
     NovaCard(contentPadding = PaddingValues(16.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LiveOrb(active = false, phase = LivePhase.IDLE, modifier = Modifier.size(132.dp))
+            LiveOrb(active = false, phase = LivePhase.IDLE, modifier = Modifier.size(172.dp))
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "看见屏幕，听懂你，立刻动手",
@@ -432,7 +434,7 @@ private fun IdleHeroCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "不需要 Realtime Key：直接使用你当前选中的正常 API 与视觉模型。" +
-                    "倾听时是蓝色声波，开始思考/执行后切换为高速星环；" +
+                    "Skydive 风格云朵核心：倾听时呼吸式微放大/微缩小，开始思考或执行后持续旋转；" +
                     "支持边说边做、随时打断，关键位置还能在屏幕上圈出来。",
                 color = NovaColors.TextSecondary,
                 fontSize = 12.5.sp,
@@ -576,49 +578,67 @@ private fun ActiveStatusCard(
     onGoSettings: () -> Unit
 ) {
     val phaseColor = livePhaseColor(state.phase)
+    val micReady = state.micEnabled && !state.micMuted && state.micListening
+    val micLine = when {
+        !settings.liveContinuousVoice -> "语音已关闭 · 文字指令"
+        !micGranted || !state.micEnabled -> "语音待开启 · 文字指令"
+        state.micMuted -> "已静音 · 文字指令"
+        state.speaking -> "正在播报 · 自动暂停收音"
+        state.micListening -> "麦克风已就绪 · 正常 API"
+        else -> "语音自动重连中 · 正常 API"
+    }
     NovaCard(contentPadding = PaddingValues(15.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             LiveOrb(
                 active = true,
                 phase = state.phase,
                 speaking = state.speaking,
-                modifier = Modifier.size(76.dp)
+                modifier = Modifier.size(168.dp)
             )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(
-                        text = when (state.visualMode) {
-                            LiveVisualMode.LISTENING -> if (state.speaking) "播报中" else "正在听"
-                            LiveVisualMode.WORKING -> if (state.phase == LivePhase.ACTING) "执行中" else "思考中"
-                            LiveVisualMode.PAUSED -> "已暂停"
-                            LiveVisualMode.ERROR -> "需要处理"
-                            LiveVisualMode.IDLE -> "待机"
-                        },
-                        color = phaseColor
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = when (state.visualMode) {
-                            LiveVisualMode.WORKING -> "星环扫描 · 正常 API"
-                            LiveVisualMode.LISTENING -> "声波倾听 · 正常 API"
-                            else -> "正常 API"
-                        },
-                        color = NovaColors.TextMuted,
-                        fontSize = 10.5.sp
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusPill(
+                    text = when (state.visualMode) {
+                        LiveVisualMode.LISTENING -> if (state.speaking) "播报中" else "正在听"
+                        LiveVisualMode.WORKING -> if (state.phase == LivePhase.ACTING) "执行中" else "思考中"
+                        LiveVisualMode.PAUSED -> "已暂停"
+                        LiveVisualMode.ERROR -> "需要处理"
+                        LiveVisualMode.IDLE -> "待机"
+                    },
+                    color = phaseColor
+                )
+                Spacer(Modifier.width(7.dp))
                 Text(
-                    text = state.statusText.ifBlank { state.overlayTitle },
-                    color = NovaColors.TextPrimary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 18.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+                    text = when (state.visualMode) {
+                        LiveVisualMode.WORKING -> "云朵旋转干活 · 正常 API"
+                        LiveVisualMode.LISTENING -> if (state.speaking) "云朵播报 · 正常 API" else "云朵呼吸倾听 · 正常 API"
+                        else -> micLine
+                    },
+                    color = NovaColors.TextMuted,
+                    fontSize = 10.5.sp
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = state.statusText.ifBlank { state.overlayTitle },
+                color = NovaColors.TextPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = micLine,
+                color = if (micReady || state.speaking) NovaColors.TextMuted else NovaColors.Warning,
+                fontSize = 10.5.sp,
+                textAlign = TextAlign.Center
+            )
         }
 
         if (state.lastPartial.isNotBlank()) {
@@ -766,30 +786,36 @@ private fun ActiveStatusCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val micActive = state.micEnabled && !state.micMuted
             val micLabel = when {
                 !settings.liveContinuousVoice -> "语音已关闭"
                 !micGranted || !state.micEnabled -> "开启语音"
                 state.micMuted -> "开麦"
+                !state.micListening && !state.speaking -> "重连语音"
                 else -> "静音"
             }
             OutlineButton(
                 text = micLabel,
-                icon = if (state.micEnabled && !state.micMuted) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+                icon = if (micActive) Icons.Rounded.Mic else Icons.Rounded.MicOff,
                 onClick = {
-                    if (!settings.liveContinuousVoice) onGoSettings() else onRequestVoice()
+                    when {
+                        !settings.liveContinuousVoice -> onGoSettings()
+                        !micGranted -> onRequestVoice()
+                        else -> controller.toggleLiveMic()
+                    }
                 },
                 height = 38.dp,
-                tint = if (state.micEnabled && !state.micMuted) NovaColors.Cyan else NovaColors.TextSecondary
+                tint = when {
+                    micActive && state.micListening -> NovaColors.Cyan
+                    micActive && !state.speaking -> NovaColors.Warning
+                    else -> NovaColors.TextSecondary
+                },
+                borderColor = if (micActive && !state.micListening && !state.speaking) {
+                    NovaColors.Warning.copy(alpha = 0.45f)
+                } else {
+                    Color(0x33FFFFFF)
+                }
             )
-            if (state.micEnabled && settings.liveContinuousVoice) {
-                OutlineButton(
-                    text = if (state.micMuted) "开麦" else "静音",
-                    icon = if (state.micMuted) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-                    onClick = { controller.toggleLiveMic() },
-                    height = 38.dp,
-                    tint = if (state.micMuted) NovaColors.Warning else NovaColors.TextSecondary
-                )
-            }
             OutlineButton(
                 text = if (state.paused) "继续" else "暂停",
                 icon = if (state.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
@@ -814,6 +840,29 @@ private fun ActiveStatusCard(
                 tint = NovaColors.Danger,
                 borderColor = NovaColors.Danger.copy(alpha = 0.45f)
             )
+        }
+
+        if (state.micError.isNotBlank()) {
+            Spacer(Modifier.height(9.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(NovaColors.Warning.copy(alpha = 0.10f))
+                    .border(1.dp, NovaColors.Warning.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Warning, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = state.micError.take(200),
+                    color = NovaColors.Warning,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         if (state.phase == LivePhase.ERROR && state.error.isNotBlank()) {
@@ -950,10 +999,11 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
 }
 
 /**
- * Skydive 风格双态核心动效：
- * - 倾听（LISTENING）：蓝色（播报时转紫）同心涟漪 + 对称 7 根声波柱，慢节奏呼吸；
- * - 干活（WORKING，连接/思考/执行统一）：高速彗尾星环 + 雷达扫描楔形 + 轨道粒子 + 旋转菱形核心；
- * - 待机/暂停/出错：各自静态变体，避免所有阶段共用同一种弧线加柱状图。
+ * Skydive 风格云朵核心动效（v1.8.2）：
+ * - 整体是一朵 8 瓣浅蓝渐变云朵/花朵，内部是深蓝圆角播放核心，对齐参考图；
+ * - 倾听（含播报）：不旋转，只做呼吸式微放大/微缩小；播报时渐变换紫；
+ * - 干活（连接/思考/执行统一）：整朵云持续旋转，叠很轻的呼吸脉冲；
+ * - 待机：微弱呼吸；暂停/出错：降低饱和度并展示暂停/警示标识。
  */
 @Composable
 private fun LiveOrb(
@@ -969,478 +1019,316 @@ private fun LiveOrb(
         phase == LivePhase.LISTENING || phase == LivePhase.IDLE -> LiveVisualMode.LISTENING
         else -> LiveVisualMode.WORKING
     }
-    val transition = rememberInfiniteTransition(label = "liveOrb")
-    val slowAngle by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "skydiveOrb")
+    val rotation by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
-        label = "orbSlow"
-    )
-    val fastAngle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing)),
-        label = "orbFast"
-    )
-    val reverseAngle by transition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
-        label = "orbReverse"
-    )
-    val scanAngle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
-        label = "orbScan"
-    )
-    val ripple by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
-        label = "orbRipple"
+        animationSpec = infiniteRepeatable(
+            tween(LiveOrbMotion.WORKING_ROTATION_PERIOD_MS, easing = LinearEasing)
+        ),
+        label = "orbRotation"
     )
     val breath by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1450, easing = FastOutSlowInEasing),
+            animation = tween(LiveOrbMotion.breathPeriodMs(mode, speaking), easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orbBreath"
     )
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension / 2f
-        when (mode) {
-            LiveVisualMode.LISTENING -> drawListeningOrb(
-                center = center,
-                r = r,
-                ripple = ripple,
-                slowAngle = slowAngle,
-                breath = breath,
-                speaking = speaking
-            )
-            LiveVisualMode.WORKING -> drawWorkingOrb(
-                center = center,
-                r = r,
-                fastAngle = fastAngle,
-                reverseAngle = reverseAngle,
-                scanAngle = scanAngle,
-                breath = breath
-            )
-            LiveVisualMode.IDLE -> drawIdleOrb(center, r, breath, slowAngle)
-            LiveVisualMode.PAUSED -> drawPausedOrb(center, r, breath)
-            LiveVisualMode.ERROR -> drawErrorOrb(center, r, breath)
-        }
-    }
-}
-
-private fun DrawScope.drawListeningOrb(
-    center: Offset,
-    r: Float,
-    ripple: Float,
-    slowAngle: Float,
-    breath: Float,
-    speaking: Boolean
-) {
-    val main = if (speaking) NovaColors.Violet else NovaColors.Cyan
-    val accent = if (speaking) NovaColors.Pink else Color(0xFF7FE9FF)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(main.copy(alpha = 0.30f), main.copy(alpha = 0.10f), Color.Transparent),
+        val baseRadius = size.minDimension * 0.40f
+        val scale = LiveOrbMotion.scaleFor(mode, breath, speaking)
+        val rotationDeg = if (LiveOrbMotion.rotates(mode)) rotation else 0f
+        drawSkydiveBlob(
             center = center,
-            radius = r
-        ),
-        radius = r,
-        center = center
-    )
-    // 三层声波涟漪：由内向外缓慢扩散，越往外越淡
-    for (i in 0 until 3) {
-        val fraction = (ripple + i / 3f) % 1f
-        val ringRadius = r * (0.48f + 0.42f * fraction)
-        val alpha = (1f - fraction) * (if (speaking) 0.58f else 0.42f)
-        drawCircle(
-            color = main.copy(alpha = alpha),
-            radius = ringRadius,
-            center = center,
-            style = Stroke(width = 2.dp.toPx() * (1f - fraction * 0.55f))
-        )
-    }
-    // 外圈细环 + 一颗慢速绕行的小光点
-    drawCircle(
-        color = main.copy(alpha = 0.26f),
-        radius = r * 0.94f,
-        center = center,
-        style = Stroke(width = 1.dp.toPx())
-    )
-    val orbitRad = (slowAngle * PI / 180.0).toFloat()
-    val orbitPoint = Offset(
-        center.x + cos(orbitRad) * r * 0.93f,
-        center.y + sin(orbitRad) * r * 0.93f
-    )
-    drawCircle(color = accent.copy(alpha = 0.85f), radius = r * 0.035f, center = orbitPoint)
-    drawCircle(color = main.copy(alpha = 0.22f), radius = r * 0.105f, center = orbitPoint)
-
-    // 中心深色玻璃球 + 流光弧
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color(0xFF203B5A), Color(0xFF0C1730), Color(0xFF050914)),
-            center = Offset(center.x - r * 0.16f, center.y - r * 0.20f),
-            radius = r * 0.70f
-        ),
-        radius = r * 0.58f,
-        center = center
-    )
-    drawCircle(color = main.copy(alpha = 0.16f + 0.06f * breath), radius = r * 0.56f, center = center)
-    val arcRadius = r * 0.57f
-    drawArc(
-        color = accent.copy(alpha = 0.62f),
-        startAngle = slowAngle,
-        sweepAngle = 78f,
-        useCenter = false,
-        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
-        size = Size(arcRadius * 2f, arcRadius * 2f),
-        style = Stroke(width = 2.sp.toPx(), cap = StrokeCap.Round)
-    )
-
-    // 对称 7 根声波柱：中间高两边低，像 Skydive 的语音律动
-    val barCount = 7
-    val barWidth = r * 0.072f
-    val gap = r * 0.145f
-    val span = (barCount - 1) * gap
-    val amplitude = if (speaking) 1f else 0.66f
-    for (i in 0 until barCount) {
-        val wave = sin(ripple * 2.0 * PI + i * 0.86).toFloat()
-        val centerIndex = (barCount - 1) / 2f
-        val envelope = 1f - abs(i - centerIndex) / (centerIndex + 1.2f)
-        val normalized = 0.34f + 0.66f * abs(wave)
-        val barHeight = r * (0.10f + amplitude * 0.40f * normalized * envelope)
-        val x = center.x - span / 2f + i * gap - barWidth / 2f
-        drawRoundRect(
-            color = (if (i % 2 == 0) accent else main).copy(alpha = if (speaking) 0.96f else 0.88f),
-            topLeft = Offset(x, center.y - barHeight / 2f),
-            size = Size(barWidth, barHeight),
-            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            radius = baseRadius * scale,
+            rotationDeg = rotationDeg,
+            mode = mode,
+            speaking = speaking,
+            breath = breath
         )
     }
 }
 
-private fun DrawScope.drawWorkingOrb(
+private data class SkydivePalette(
+    val body: List<Color>,
+    val rim: List<Color>,
+    val glow: Color,
+    val glowAlpha: Float,
+    val glyphTop: Color,
+    val glyphBottom: Color
+)
+
+private fun skydivePalette(mode: LiveVisualMode, speaking: Boolean): SkydivePalette = when (mode) {
+    LiveVisualMode.LISTENING -> if (speaking) SkydivePalette(
+        body = listOf(Color(0xFFF7F0FF), Color(0xFFD3C1FF), Color(0xFF9A95FF), Color(0xFF6F72F5)),
+        rim = listOf(Color.White, Color(0xFFD8C8FF), Color(0xFF7F7CFF)),
+        glow = Color(0xFFB79CFF),
+        glowAlpha = 0.34f,
+        glyphTop = Color(0xFF4B2376),
+        glyphBottom = Color(0xFF140B45)
+    ) else SkydivePalette(
+        body = listOf(Color(0xFFEAFDFF), Color(0xFFA9F0FF), Color(0xFF4FC0FF), Color(0xFF3F73F4)),
+        rim = listOf(Color.White, Color(0xFFC4F7FF), Color(0xFF5C9BFF)),
+        glow = Color(0xFF5FE8FF),
+        glowAlpha = 0.32f,
+        glyphTop = Color(0xFF0A607E),
+        glyphBottom = Color(0xFF0D0D45)
+    )
+    LiveVisualMode.WORKING -> SkydivePalette(
+        body = listOf(Color(0xFFE5FFFC), Color(0xFF8CF5FF), Color(0xFF35B4FF), Color(0xFF4A5CF4)),
+        rim = listOf(Color.White, Color(0xFFB8F7FF), Color(0xFF6384FF)),
+        glow = Color(0xFF4BEAFF),
+        glowAlpha = 0.40f,
+        glyphTop = Color(0xFF075C78),
+        glyphBottom = Color(0xFF0A0B42)
+    )
+    LiveVisualMode.IDLE -> SkydivePalette(
+        body = listOf(Color(0xFFEAF9FF), Color(0xFFADE4FF), Color(0xFF62B9FF), Color(0xFF5D7FE8)),
+        rim = listOf(Color.White, Color(0xFFCDF2FF), Color(0xFF7B97FF)),
+        glow = Color(0xFF6FD8FF),
+        glowAlpha = 0.24f,
+        glyphTop = Color(0xFF145F7A),
+        glyphBottom = Color(0xFF121444)
+    )
+    LiveVisualMode.PAUSED -> SkydivePalette(
+        body = listOf(Color(0xFFF0F5FB), Color(0xFFC5D2E2), Color(0xFF94A4BA), Color(0xFF73839B)),
+        rim = listOf(Color.White.copy(alpha = 0.85f), Color(0xFFBBC9DB), Color(0xFF7D8FA8)),
+        glow = Color(0xFF9FB2CC),
+        glowAlpha = 0.16f,
+        glyphTop = Color(0xFF293B54),
+        glyphBottom = Color(0xFF111A2C)
+    )
+    LiveVisualMode.ERROR -> SkydivePalette(
+        body = listOf(Color(0xFFFFF1F1), Color(0xFFFFB8C0), Color(0xFFFF7B8D), Color(0xFFD94D68)),
+        rim = listOf(Color.White, Color(0xFFFFC8CF), Color(0xFFE2617A)),
+        glow = Color(0xFFFF7A86),
+        glowAlpha = 0.32f,
+        glyphTop = Color.White,
+        glyphBottom = Color(0xFFFFE1E5)
+    )
+}
+
+private fun DrawScope.drawSkydiveBlob(
     center: Offset,
-    r: Float,
-    fastAngle: Float,
-    reverseAngle: Float,
-    scanAngle: Float,
+    radius: Float,
+    rotationDeg: Float,
+    mode: LiveVisualMode,
+    speaking: Boolean,
     breath: Float
 ) {
-    val cyan = NovaColors.Cyan
-    val violet = NovaColors.Violet
-    val pink = NovaColors.Pink
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(cyan.copy(alpha = 0.26f), violet.copy(alpha = 0.10f), Color.Transparent),
-            center = center,
-            radius = r
-        ),
-        radius = r,
-        center = center
-    )
-    // 雷达底盘双环
-    drawCircle(
-        color = cyan.copy(alpha = 0.22f),
-        radius = r * 0.92f,
-        center = center,
-        style = Stroke(width = 1.dp.toPx())
-    )
-    drawCircle(
-        color = violet.copy(alpha = 0.18f),
-        radius = r * 0.67f,
-        center = center,
-        style = Stroke(width = 1.dp.toPx())
-    )
-    // 高速雷达扫描楔形（拖尾渐淡、前沿最亮）
-    val sweepRadius = r * 0.88f
-    rotate(degrees = scanAngle, pivot = center) {
-        val sweepBrush = Brush.sweepGradient(
-            0f to Color.Transparent,
-            0.27f to cyan.copy(alpha = 0.04f),
-            0.33f to cyan.copy(alpha = 0.40f),
-            1f to Color.Transparent,
-            center = center
-        )
-        drawArc(
-            brush = sweepBrush,
-            startAngle = 0f,
-            sweepAngle = 120f,
-            useCenter = true,
-            topLeft = Offset(center.x - sweepRadius, center.y - sweepRadius),
-            size = Size(sweepRadius * 2f, sweepRadius * 2f)
-        )
-        val edge = (120.0 * PI / 180.0).toFloat()
-        drawLine(
-            color = cyan.copy(alpha = 0.55f),
-            start = center,
-            end = Offset(center.x + cos(edge) * sweepRadius, center.y + sin(edge) * sweepRadius),
-            strokeWidth = 1.4.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-    }
+    val palette = skydivePalette(mode, speaking)
+    val rotationRad = (rotationDeg * PI / 180.0).toFloat()
+    val breathing = 0.72f + 0.28f * breath
 
-    // 高速彗尾星环（顺时针快转）
-    rotate(degrees = fastAngle, pivot = center) {
-        val outer = r * 0.86f
-        drawArc(
-            brush = Brush.sweepGradient(
-                0f to Color.Transparent,
-                0.26f to cyan.copy(alpha = 0.95f),
-                1f to cyan.copy(alpha = 0.95f),
-                center = center
-            ),
-            startAngle = 0f,
-            sweepAngle = 96f,
-            useCenter = false,
-            topLeft = Offset(center.x - outer, center.y - outer),
-            size = Size(outer * 2f, outer * 2f),
-            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = pink.copy(alpha = 0.82f),
-            startAngle = 188f,
-            sweepAngle = 52f,
-            useCenter = false,
-            topLeft = Offset(center.x - outer, center.y - outer),
-            size = Size(outer * 2f, outer * 2f),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
-        val headRad = (96.0 * PI / 180.0).toFloat()
-        val head = Offset(center.x + cos(headRad) * outer, center.y + sin(headRad) * outer)
-        drawCircle(color = cyan.copy(alpha = 0.30f), radius = r * 0.085f, center = head)
-        drawCircle(color = Color.White.copy(alpha = 0.92f), radius = r * 0.030f, center = head)
-    }
-    // 反向慢转内星环
-    rotate(degrees = reverseAngle, pivot = center) {
-        val inner = r * 0.75f
-        drawArc(
-            color = violet.copy(alpha = 0.88f),
-            startAngle = 40f,
-            sweepAngle = 104f,
-            useCenter = false,
-            topLeft = Offset(center.x - inner, center.y - inner),
-            size = Size(inner * 2f, inner * 2f),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = cyan.copy(alpha = 0.46f),
-            startAngle = 204f,
-            sweepAngle = 44f,
-            useCenter = false,
-            topLeft = Offset(center.x - inner, center.y - inner),
-            size = Size(inner * 2f, inner * 2f),
-            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-        )
-        val tail = (144.0 * PI / 180.0).toFloat()
-        drawCircle(
-            color = violet.copy(alpha = 0.95f),
-            radius = r * 0.032f,
-            center = Offset(center.x + cos(tail) * inner, center.y + sin(tail) * inner)
-        )
-    }
-
-    // 三条倾斜轨道上的运行粒子
-    for (i in 0 until 3) {
-        val angle = (fastAngle * 1.25f + i * 120f) * PI / 180.0
-        val rx = r * (0.90f - i * 0.07f)
-        val ry = r * (0.35f - i * 0.035f)
-        val particleColor = when (i) {
-            0 -> cyan
-            1 -> violet
-            else -> pink
-        }
-        rotate(degrees = -20f + i * 24f, pivot = center) {
-            val point = Offset(
-                center.x + cos(angle).toFloat() * rx,
-                center.y + sin(angle).toFloat() * ry
-            )
-            drawCircle(color = particleColor.copy(alpha = 0.26f), radius = r * 0.085f, center = point)
-            drawCircle(color = particleColor, radius = r * 0.034f, center = point)
-        }
-    }
-
-    // 外圈刻度点
-    val tickRadius = r * 0.965f
-    for (i in 0 until 12) {
-        val angle = (i * 30f + fastAngle * 0.12f) * PI / 180.0
-        val length = if (i % 3 == 0) 0.065f else 0.035f
-        val start = Offset(
-            center.x + cos(angle).toFloat() * (tickRadius - r * length),
-            center.y + sin(angle).toFloat() * (tickRadius - r * length)
-        )
-        val end = Offset(center.x + cos(angle).toFloat() * tickRadius, center.y + sin(angle).toFloat() * tickRadius)
-        drawLine(
-            color = (if (i % 3 == 0) cyan else Color.White).copy(alpha = if (i % 3 == 0) 0.55f else 0.22f),
-            start = start,
-            end = end,
-            strokeWidth = (if (i % 3 == 0) 1.8f else 1f).dp.toPx(),
-            cap = StrokeCap.Round
-        )
-    }
-
-    // 中心高速旋转菱形核心（外层脉冲描边 + 内层玻璃菱形）
-    val pulseCore = r * 0.40f * (1.06f + 0.14f * breath)
+    // 柔和外光晕：先画两圈半透明的云朵轮廓，形成参考图那种发光边缘
     drawPath(
-        path = diamondPath(center, pulseCore),
-        color = cyan.copy(alpha = 0.42f * (1f - breath) + 0.10f),
-        style = Stroke(width = 1.4.dp.toPx())
+        path = skydiveBlobPath(center, radius * (1.12f + 0.025f * breath), rotationRad * 0.45f),
+        color = palette.glow.copy(alpha = palette.glowAlpha * breathing)
     )
-    rotate(degrees = fastAngle * 0.5f, pivot = center) {
-        val core = r * 0.34f
-        drawPath(
-            path = diamondPath(center, core),
-            brush = Brush.linearGradient(
-                colors = listOf(cyan, violet, pink),
-                start = Offset(center.x - core, center.y - core),
-                end = Offset(center.x + core, center.y + core)
+    drawPath(
+        path = skydiveBlobPath(center, radius * 1.055f, rotationRad),
+        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.16f else 0.34f)
+    )
+
+    val blob = skydiveBlobPath(center, radius, rotationRad)
+    drawPath(
+        path = blob,
+        brush = Brush.radialGradient(
+            colors = palette.body,
+            center = Offset(center.x - radius * 0.20f, center.y - radius * 0.26f),
+            radius = radius * 1.42f
+        )
+    )
+    // 内部柔光让云朵中间更通透
+    drawPath(
+        path = skydiveBlobPath(center, radius * 0.80f, rotationRad),
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f), Color.Transparent),
+            center = Offset(center.x - radius * 0.24f, center.y - radius * 0.28f),
+            radius = radius * 0.9f
+        )
+    )
+    // 双层高光描边：外圈亮蓝、内圈白色玻璃感
+    drawPath(
+        path = blob,
+        brush = Brush.linearGradient(
+            colors = palette.rim,
+            start = Offset(center.x - radius, center.y - radius),
+            end = Offset(center.x + radius, center.y + radius)
+        ),
+        style = Stroke(
+            width = (radius * 0.032f).coerceAtLeast(1.7.dp.toPx()),
+            join = StrokeJoin.Round
+        )
+    )
+    drawPath(
+        path = skydiveBlobPath(center, radius * 0.895f, rotationRad),
+        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.24f else 0.46f),
+        style = Stroke(width = (radius * 0.014f).coerceAtLeast(1.dp.toPx()))
+    )
+
+    // 中心标识：深蓝播放三角（参考图），暂停/出错替换为对应符号
+    when (mode) {
+        LiveVisualMode.PAUSED -> drawPauseGlyph(center, radius, palette)
+        LiveVisualMode.ERROR -> drawErrorGlyph(center, radius, palette, breath)
+        else -> drawPlayGlyph(center, radius, rotationRad, palette, speaking, breath)
+    }
+
+    // 周围几颗小光点：干活时随云朵一起绕行，倾听时轻微浮动
+    if (mode != LiveVisualMode.PAUSED && mode != LiveVisualMode.ERROR) {
+        val orbit = if (mode == LiveVisualMode.WORKING) rotationDeg else breath * 10f
+        for (index in 0 until 4) {
+            val angle = ((orbit + index * 90f + 28f) * PI / 180.0)
+            val distance = radius * (1.19f + 0.035f * (index % 2))
+            val point = Offset(
+                center.x + cos(angle).toFloat() * distance,
+                center.y + sin(angle).toFloat() * distance
+            )
+            val dotRadius = radius * (if (index % 2 == 0) 0.026f else 0.018f)
+            drawCircle(color = palette.glow.copy(alpha = 0.34f), radius = dotRadius * 2.4f, center = point)
+            drawCircle(color = Color.White.copy(alpha = 0.86f), radius = dotRadius, center = point)
+        }
+    }
+}
+
+private fun DrawScope.drawPlayGlyph(
+    center: Offset,
+    radius: Float,
+    rotationRad: Float,
+    palette: SkydivePalette,
+    speaking: Boolean,
+    breath: Float
+) {
+    // 圆角三角形用「同色粗描边 + 填充」获得圆润边角，再整体随云朵旋转
+    val scale = if (speaking) 1f + 0.05f * breath else 1f
+    val ax = -0.23f * radius * scale
+    val bx = 0.43f * radius * scale
+    val halfH = 0.36f * radius * scale
+    val top = rotatePoint(center, ax, -halfH, rotationRad)
+    val bottom = rotatePoint(center, ax, halfH, rotationRad)
+    val tip = rotatePoint(center, bx, 0f, rotationRad)
+    val triangle = Path().apply {
+        moveTo(top.x, top.y)
+        lineTo(bottom.x, bottom.y)
+        lineTo(tip.x, tip.y)
+        close()
+    }
+    val brush = Brush.linearGradient(
+        colors = listOf(palette.glyphTop, palette.glyphBottom),
+        start = Offset(center.x - radius * 0.3f, center.y - radius * 0.45f),
+        end = Offset(center.x + radius * 0.45f, center.y + radius * 0.42f)
+    )
+    val roundWidth = radius * 0.17f
+    drawPath(
+        path = triangle,
+        brush = brush,
+        style = Stroke(width = roundWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawPath(path = triangle, brush = brush)
+}
+
+private fun DrawScope.drawPauseGlyph(
+    center: Offset,
+    radius: Float,
+    palette: SkydivePalette
+) {
+    val barW = radius * 0.17f
+    val barH = radius * 0.58f
+    val offset = radius * 0.23f
+    val brush = Brush.linearGradient(
+        colors = listOf(palette.glyphTop, palette.glyphBottom),
+        start = Offset(center.x, center.y - barH / 2f),
+        end = Offset(center.x, center.y + barH / 2f)
+    )
+    for (sign in listOf(-1f, 1f)) {
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(center.x + sign * offset - barW / 2f, center.y - barH / 2f),
+            size = Size(barW, barH),
+            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+        )
+    }
+}
+
+private fun DrawScope.drawErrorGlyph(
+    center: Offset,
+    radius: Float,
+    palette: SkydivePalette,
+    breath: Float
+) {
+    val brush = Brush.verticalGradient(
+        colors = listOf(palette.glyphTop, palette.glyphBottom),
+        startY = center.y - radius * 0.4f,
+        endY = center.y + radius * 0.4f
+    )
+    val barWidth = radius * 0.16f
+    drawRoundRect(
+        brush = brush,
+        topLeft = Offset(center.x - barWidth / 2f, center.y - radius * 0.36f),
+        size = Size(barWidth, radius * 0.48f),
+        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+    )
+    drawCircle(
+        brush = brush,
+        radius = radius * (0.09f + 0.012f * breath),
+        center = Offset(center.x, center.y + radius * 0.29f)
+    )
+}
+
+private fun rotatePoint(center: Offset, x: Float, y: Float, rotationRad: Float): Offset {
+    val c = cos(rotationRad.toDouble()).toFloat()
+    val s = sin(rotationRad.toDouble()).toFloat()
+    return Offset(
+        center.x + x * c - y * s,
+        center.y + x * s + y * c
+    )
+}
+
+/**
+ * 8 瓣云朵/花朵轮廓：极坐标 r(θ)=R*(0.88 + 0.10*cos(8θ) + 0.018*cos(4θ))，
+ * 用中点二次贝塞尔平滑连接，得到参考图那种柔和的云朵边。
+ */
+private fun skydiveBlobPath(
+    center: Offset,
+    radius: Float,
+    rotationRad: Float,
+    phase: Float = 0f
+): Path {
+    val count = 96
+    val points = ArrayList<Offset>(count)
+    for (index in 0 until count) {
+        val angle = index.toFloat() / count * (2.0 * PI).toFloat()
+        val lobe = cos((8.0 * angle + phase).toDouble()).toFloat()
+        val secondary = cos((4.0 * angle + phase).toDouble()).toFloat()
+        val localRadius = radius * (0.88f + 0.10f * lobe + 0.018f * secondary)
+        val rotated = angle + rotationRad
+        points.add(
+            Offset(
+                center.x + cos(rotated.toDouble()).toFloat() * localRadius,
+                center.y + sin(rotated.toDouble()).toFloat() * localRadius
             )
         )
-        drawPath(
-            path = diamondPath(center, core * 0.52f),
-            color = Color(0xFF070D1C)
-        )
-        drawCircle(color = Color.White.copy(alpha = 0.92f), radius = r * 0.045f, center = center)
     }
-}
-
-private fun DrawScope.drawIdleOrb(center: Offset, r: Float, breath: Float, slowAngle: Float) {
-    val violet = NovaColors.Violet
-    val cyan = NovaColors.Cyan
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(violet.copy(alpha = 0.18f), cyan.copy(alpha = 0.06f), Color.Transparent),
-            center = center,
-            radius = r
-        ),
-        radius = r,
-        center = center
-    )
-    drawCircle(
-        color = violet.copy(alpha = 0.22f + 0.06f * breath),
-        radius = r * 0.92f,
-        center = center,
-        style = Stroke(width = 1.4.dp.toPx())
-    )
-    val arcRadius = r * 0.80f
-    drawArc(
-        color = cyan.copy(alpha = 0.50f),
-        startAngle = 200f + breath * 26f,
-        sweepAngle = 112f,
-        useCenter = false,
-        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
-        size = Size(arcRadius * 2f, arcRadius * 2f),
-        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-    )
-    drawArc(
-        color = violet.copy(alpha = 0.42f),
-        startAngle = 30f + slowAngle * 0.15f,
-        sweepAngle = 64f,
-        useCenter = false,
-        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
-        size = Size(arcRadius * 2f, arcRadius * 2f),
-        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-    )
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color(0xFF223A5E), Color(0xFF0D1730), Color(0xFF050914)),
-            center = Offset(center.x - r * 0.15f, center.y - r * 0.18f),
-            radius = r * 0.68f
-        ),
-        radius = r * 0.54f,
-        center = center
-    )
-    // 静态三柱呼吸标记
-    val barWidth = r * 0.075f
-    val heights = floatArrayOf(0.16f, 0.28f + 0.04f * breath, 0.16f)
-    val gap = r * 0.17f
-    for (i in 0 until 3) {
-        val bh = r * heights[i]
-        val x = center.x + (i - 1) * gap - barWidth / 2f
-        drawRoundRect(
-            color = (if (i == 1) cyan else violet).copy(alpha = 0.86f),
-            topLeft = Offset(x, center.y - bh / 2f),
-            size = Size(barWidth, bh),
-            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+    val path = Path()
+    val last = points.last()
+    val first = points.first()
+    path.moveTo((last.x + first.x) / 2f, (last.y + first.y) / 2f)
+    for (index in 0 until count) {
+        val point = points[index]
+        val next = points[(index + 1) % count]
+        path.quadraticBezierTo(
+            point.x,
+            point.y,
+            (point.x + next.x) / 2f,
+            (point.y + next.y) / 2f
         )
     }
-}
-
-private fun DrawScope.drawPausedOrb(center: Offset, r: Float, breath: Float) {
-    val muted = NovaColors.TextSecondary
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(muted.copy(alpha = 0.16f), Color.Transparent),
-            center = center,
-            radius = r
-        ),
-        radius = r,
-        center = center
-    )
-    drawCircle(color = muted.copy(alpha = 0.32f), radius = r * 0.92f, center = center, style = Stroke(1.4.dp.toPx()))
-    drawCircle(
-        color = muted.copy(alpha = 0.18f + 0.10f * breath),
-        radius = r * 0.72f,
-        center = center,
-        style = Stroke(1.6.dp.toPx())
-    )
-    drawCircle(color = Color(0xFF0A1222), radius = r * 0.52f, center = center)
-    val barWidth = r * 0.13f
-    val barHeight = r * 0.42f
-    for (sign in listOf(-1f, 1f)) {
-        val x = center.x + sign * r * 0.14f - barWidth / 2f
-        drawRoundRect(
-            color = muted.copy(alpha = 0.80f),
-            topLeft = Offset(x, center.y - barHeight / 2f),
-            size = Size(barWidth, barHeight),
-            cornerRadius = CornerRadius(barWidth / 3f, barWidth / 3f)
-        )
-    }
-}
-
-private fun DrawScope.drawErrorOrb(center: Offset, r: Float, breath: Float) {
-    val danger = NovaColors.Danger
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(danger.copy(alpha = 0.24f), danger.copy(alpha = 0.06f), Color.Transparent),
-            center = center,
-            radius = r
-        ),
-        radius = r,
-        center = center
-    )
-    drawCircle(color = danger.copy(alpha = 0.55f), radius = r * 0.92f, center = center, style = Stroke(2.dp.toPx()))
-    drawCircle(
-        color = danger.copy(alpha = 0.20f + 0.14f * breath),
-        radius = r * (0.78f + 0.03f * breath),
-        center = center,
-        style = Stroke(1.6.dp.toPx())
-    )
-    drawCircle(color = Color(0xFF1A0B12), radius = r * 0.50f, center = center)
-    val stroke = 4.2.dp.toPx()
-    drawLine(
-        color = danger,
-        start = Offset(center.x, center.y - r * 0.25f),
-        end = Offset(center.x, center.y + r * 0.06f),
-        strokeWidth = stroke,
-        cap = StrokeCap.Round
-    )
-    drawCircle(color = danger, radius = 2.8.dp.toPx(), center = Offset(center.x, center.y + r * 0.23f))
-}
-
-private fun diamondPath(center: Offset, radius: Float): Path = Path().apply {
-    moveTo(center.x, center.y - radius)
-    lineTo(center.x + radius, center.y)
-    lineTo(center.x, center.y + radius)
-    lineTo(center.x - radius, center.y)
-    close()
+    path.close()
+    return path
 }
 
 private fun livePhaseColor(phase: LivePhase): Color = when (phase) {

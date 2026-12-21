@@ -11,8 +11,8 @@ android {
         applicationId = "com.novapilot.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.8.1"
+        versionCode = 14
+        versionName = "1.8.2"
         resourceConfigurations += listOf("zh", "en")
     }
 

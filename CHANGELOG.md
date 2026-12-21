@@ -2,6 +2,27 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.2] — 2026-12-21
+
+### 修复 / 实时语音“听不进去”与后台麦克风被掐断
+
+- `AndroidManifest.xml`：新增 `FOREGROUND_SERVICE_MICROPHONE` 权限；`AgentForegroundService` 改为 `android:foregroundServiceType="specialUse|microphone"`，同步更新 specialUse subtype 文案为「实时开麦时使用麦克风类型」。
+- `AgentForegroundService.kt`：新增 `foregroundType` 与 `micForegroundActive`；`startForegroundCompat(notification, includeMic)` 用 `ServiceCompat.startForeground` 动态组合类型（API 34 含 `SPECIAL_USE`；API 30+ 且已授权时叠加 `MICROPHONE`）；`onCreate` 以 `specialUse` 启动，`collect` 按 `liveActive && settings.liveContinuousVoice && live.micEnabled && !live.micMuted && hasMicPermission()` 动态升级/降级，切到其他 App 继续说话时不再被系统按后台限制掐断麦克风。
+- `core/ContinuousVoiceRecognizer.kt` 整文件重写：固定 `zh-CN`（同时写入 `EXTRA_LANGUAGE` / `EXTRA_LANGUAGE_PREFERENCE`，避免国产 ROM 默认英文导致中文不识别）；新增 `EXTRA_MAX_RESULTS=3` 与更短静音等待参数；`generation` 校验丢弃旧回调；`CLIENT/BUSY/AUDIO/NETWORK/语言/未知` 错误全部销毁并重建 recognizer，`NO_MATCH/SPEECH_TIMEOUT` 140ms 快速续听；`pause()` 销毁识别器、`resume()` 重建、新增 `restart()`；新增启动 4.5 秒、收音/进度 12 秒、说话中 9 秒、结束说话后 4.5 秒看门狗；无权限/无系统语音服务给出明确诊断。
+- `core/LiveModels.kt`：`LiveUiState` 新增 `micListening`（实际是否就绪）与 `micError`（语音通道诊断，不覆盖任务 `error`）；新增 `LiveOrbMotion`、`VoiceErrorKind`、`VoiceRecoveryPolicy`（重建/清错/停听判断、退避延迟、错误文案与四段看门狗常量）。
+- `app/LiveController.kt`：`onListeningChanged` 只更新 `micListening`，不再把 `micEnabled` 粘滞为 true；语音错误写 `micError` 并置 `micListening=false`；`enableVoice()` 未就绪且未播报时 `restart()` 否则 `resume()`；`toggleMic()` 支持未开启/静音时开麦、未就绪时立即重连、正常时静音；启动无系统语音服务时写入 `micError`；`stop()` 清理语音状态；TTS 记录 `currentUtteranceId`，`UtteranceProgressListener` 覆盖 `onStop` 与双 `onError`，`finishSpeaking(utteranceId)` 只接受当前 utterance，`speak()` 设置 8～20 秒时长看门狗，避免 TTS 不回调导致永久暂停收音。
+
+### 重做 / Skydive 云朵核心 UI 与动效
+
+- `ui/LiveScreen.kt`：`LiveOrb` 重写为参考上传图的 8 瓣浅蓝渐变云朵/花朵（极坐标轮廓 `r=R*(0.88+0.10*cos(8θ)+0.018*cos(4θ))` + 中点二次贝塞尔平滑）+ 双层外光晕 + 双层高光描边 + 内部深蓝圆角播放三角 + 周围浅蓝光点；**倾听仅呼吸式微放大/微缩小（1500ms，0.96～1.035，不旋转）**，**干活（连接/思考/执行）整朵云 2400ms 持续旋转**，播报转紫且呼吸略快（1150ms，0.97～1.055），待机轻呼吸、暂停缩 0.94 显示暂停条、出错红橙警示色 + 感叹号；`ActiveStatusCard` 改为居中 168dp 大云朵 + 状态胶囊 + 居中状态文字，去掉横向小圆球；底部只保留一个主麦克风按钮（语音已关闭/开启语音/开麦/重连语音/静音）+ 黄色 `micError` 诊断条；待机页云朵 172dp；顶部副标题改为「Skydive 风格云朵 · 倾听呼吸 · 干活旋转 · 随时打断」。
+- `accessibility/LiveHudOverlay.kt`：`LivePulseDotView` 重写为同款 30dp 云朵状态灯（Android Canvas 自绘，`onSizeChanged` 预创建 6 个渐变 shader，按 `LiveOrbMotion` 呼吸/旋转；播报转紫、暂停条、错误感叹号）；HUD 圆角 20→16dp、内边距略调；麦克风按钮文案改为「开麦/重连/静音」，未就绪用黄色；meta 增加「语音重连中」。
+- `ui/SettingsScreen.kt`：实时设置卡与持续语音说明更新为云朵动效、语音看门狗、麦克风前台服务类型与自动重建。
+
+### 测试与构建
+
+- 新增 `LiveVoiceV182Test` 6 项：倾听呼吸不旋转且幅度受限、干活旋转/待机安静/越界夹取、语音状态独立于任务 error、恢复策略重建与退避、错误文案、看门狗时长；合计 **26 个测试类 / 271 项通过 / 0 失败 / 0 跳过**。
+- 版本升至 `versionCode 14` / `versionName 1.8.2`；执行 `testDebugUnitTest lintDebug assembleDebug assembleRelease` 全部成功（BUILD SUCCESSFUL）；Lint 0 错误 / 1 个既有 `ObsoleteSdkInt` 警告；合并清单确认包含 `FOREGROUND_SERVICE_MICROPHONE` 与 `android:foregroundServiceType="specialUse|microphone"`；release APK `10,397,125` 字节 SHA-256 `70f7b14ab51cd376930d446905547e3c1fca033669e43fdde758ec8dac6b86be`，debug APK `16,460,278` 字节 SHA-256 `0af45425da91b34063c3ee17256995f655e378084e3f2c41c34761eb849caccc`。新增 `android/质量核查报告-v1.8.2.md`。未做真机与真实 API Key 端到端验收；Windows 端仍未同步实时互动。
+
 ## [Android v1.8.1] — 2026-12-21
 
 ### 重构 / 实时互动只走正常 API，不再使用 Realtime Key

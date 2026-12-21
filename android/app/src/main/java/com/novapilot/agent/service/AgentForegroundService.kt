@@ -41,6 +41,8 @@ class AgentForegroundService : Service() {
     private var observeJob: Job? = null
     private var wakeLockRenewJob: Job? = null
     private var foregroundStarted = false
+    private var foregroundType: Int = 0
+    private var micForegroundActive = false
     private var lastNotificationKey: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wakeLockRequested = false
@@ -49,12 +51,7 @@ class AgentForegroundService : Service() {
         super.onCreate()
         NotificationHelper.ensureChannels(applicationContext)
         val controller = AppGraph.ensureInit(applicationContext)
-        try {
-            startForegroundCompat(NotificationHelper.buildServiceNotification(this, controller.taskState.value))
-            foregroundStarted = true
-        } catch (t: Throwable) {
-            Log.w(TAG, "startForeground failed", t)
-            stopSelf()
+        if (!startForegroundCompat(NotificationHelper.buildServiceNotification(this, controller.taskState.value), includeMic = false)) {
             return
         }
 
@@ -64,6 +61,21 @@ class AgentForegroundService : Service() {
             }.collect { (state, settings, live) ->
                     val liveActive = live.isActive
                     val anyActive = state.isActive || liveActive
+                    val notificationState = displayStateFor(state, live)
+                    // 实时互动真正开麦收音时把前台服务升级为 microphone 类型，
+                    // 否则 Android 11+ / targetSdk 34 在切到其他 App 后会静默掐断麦克风，用户说话“听不进去”。
+                    val wantMicType = liveActive &&
+                        settings.liveContinuousVoice &&
+                        live.micEnabled &&
+                        !live.micMuted &&
+                        hasMicPermission()
+                    if (wantMicType != micForegroundActive) {
+                        val upgraded = startForegroundCompat(
+                            NotificationHelper.buildServiceNotification(this@AgentForegroundService, notificationState),
+                            includeMic = wantMicType
+                        )
+                        if (upgraded) micForegroundActive = wantMicType
+                    }
                     if (anyActive && settings.keepAwake) {
                         if (!wakeLockRequested) {
                             wakeLockRequested = true
@@ -77,7 +89,7 @@ class AgentForegroundService : Service() {
                         releaseWakeLock()
                     }
                     if (anyActive || settings.guardianEnabled) {
-                        updateNotification(displayStateFor(state, live))
+                        updateNotification(notificationState)
                     } else {
                         stopSelfCleanly()
                     }
@@ -165,6 +177,8 @@ class AgentForegroundService : Service() {
     private fun stopSelfCleanly() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         foregroundStarted = false
+        foregroundType = 0
+        micForegroundActive = false
         stopSelf()
     }
 
@@ -208,17 +222,30 @@ class AgentForegroundService : Service() {
         }
     }
 
-    private fun startForegroundCompat(notification: android.app.Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NotificationHelper.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
+    private fun startForegroundCompat(notification: android.app.Notification, includeMic: Boolean): Boolean {
+        var type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
-            startForeground(NotificationHelper.NOTIFICATION_ID, notification)
+            0
+        }
+        if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasMicPermission()) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        }
+        if (foregroundStarted && type == foregroundType) return true
+        return try {
+            ServiceCompat.startForeground(this, NotificationHelper.NOTIFICATION_ID, notification, type)
+            foregroundStarted = true
+            foregroundType = type
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "startForeground failed (includeMic=$includeMic)", t)
+            if (!foregroundStarted) stopSelf()
+            false
         }
     }
+
+    private fun hasMicPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     companion object {
         private const val TAG = "NovaAgentService"

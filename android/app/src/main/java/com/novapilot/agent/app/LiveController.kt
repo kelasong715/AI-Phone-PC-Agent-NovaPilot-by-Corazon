@@ -101,6 +101,9 @@ class LiveController(
     private var tts: TextToSpeech? = null
     @Volatile
     private var ttsReady: Boolean = false
+    private var ttsWatchdogJob: Job? = null
+    @Volatile
+    private var currentUtteranceId: String? = null
 
     private val annotationJobs = ConcurrentHashMap<String, Job>()
 
@@ -137,7 +140,13 @@ class LiveController(
             phase = LivePhase.LISTENING,
             transport = LiveTransportMode.COMPAT,
             micEnabled = false,
+            micListening = false,
             micMuted = !canUseVoice || !settings.liveContinuousVoice,
+            micError = when {
+                !settings.liveContinuousVoice -> ""
+                !voiceAvailable -> "当前设备没有可用的系统语音识别服务，请改用文字指令，或在系统设置中启用语音服务。"
+                else -> ""
+            },
             statusText = when {
                 !settings.liveContinuousVoice -> "实时互动已开启（语音监听已关闭），请输入快速文字指令。"
                 !voiceAvailable -> "实时互动已开启（此设备没有系统语音识别服务），请输入快速文字指令。"
@@ -186,7 +195,8 @@ class LiveController(
                 if (sessionActive) {
                     _state.update { state ->
                         state.copy(
-                            micEnabled = listening || state.micEnabled,
+                            micListening = listening,
+                            micError = if (listening) "" else state.micError,
                             lastUpdateAt = System.currentTimeMillis()
                         )
                     }
@@ -196,8 +206,8 @@ class LiveController(
                 if (sessionActive) {
                     _state.update { state ->
                         state.copy(
-                            error = message,
-                            notice = message.takeIf { it.isNotBlank() } ?: state.notice,
+                            micError = message,
+                            micListening = if (message.isBlank()) state.micListening else false,
                             lastUpdateAt = System.currentTimeMillis()
                         )
                     }
@@ -206,7 +216,15 @@ class LiveController(
             }
         )
         voice = recognizer
-        _state.update { it.copy(micEnabled = true, micMuted = false) }
+        _state.update {
+            it.copy(
+                micEnabled = true,
+                micMuted = false,
+                micListening = false,
+                micError = "",
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
         recognizer.start()
     }
 
@@ -214,17 +232,28 @@ class LiveController(
         if (!sessionActive) return "请先开启实时互动。"
         if (!hasRecordPermission()) return "未授予麦克风权限，请先允许录音权限。"
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            return "当前设备没有可用的语音识别服务，请直接用文字指令。"
+            val message = "当前设备没有可用的系统语音识别服务，请直接用文字指令。"
+            _state.update { it.copy(micError = message, micListening = false, lastUpdateAt = System.currentTimeMillis()) }
+            return message
         }
         val settings = settingsStore.settings.value
         if (!settings.liveContinuousVoice) return "设置中已关闭「持续语音监听」，请先在设置里开启。"
+        val current = _state.value
         if (voice == null) {
             startVoice()
         } else {
-            voice?.resume()
-            _state.update { it.copy(micEnabled = true, micMuted = false) }
-            addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "边说边做：停顿后先执行，继续说会打断并更新指令。")
-            return null
+            // 只有正在正常收音时才继续 resume；重连/卡住状态下直接销毁重建，避免国产 ROM 上旧实例卡死。
+            val needsRebuild = !current.micListening && !current.speaking
+            _state.update {
+                it.copy(
+                    micEnabled = true,
+                    micMuted = false,
+                    micError = "",
+                    micListening = if (needsRebuild) false else it.micListening,
+                    lastUpdateAt = System.currentTimeMillis()
+                )
+            }
+            if (needsRebuild) voice?.restart() else voice?.resume()
         }
         addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "边说边做：停顿后先执行，继续说会打断并更新指令。")
         return null
@@ -233,7 +262,7 @@ class LiveController(
     fun toggleMic() {
         if (!sessionActive) return
         val current = _state.value
-        if (!current.micEnabled) {
+        if (!current.micEnabled || current.micMuted) {
             if (!hasRecordPermission()) {
                 addLog(LiveSpeaker.SYSTEM, "未授予麦克风权限", "请在实时页点击「开启语音」授权后再使用语音开关。")
                 return
@@ -241,15 +270,21 @@ class LiveController(
             enableVoice()
             return
         }
-        val nextMuted = !current.micMuted
-        if (nextMuted) {
-            partialDebounceJob?.cancel()
-            voice?.pause()
-        } else {
-            if (settingsStore.settings.value.liveContinuousVoice) voice?.resume()
+        // 录音已开启但识别器没就绪（启动超时/出错重连中）：这次点击当作「立即重连」
+        if (!current.micListening && !current.speaking) {
+            enableVoice()
+            return
         }
-        _state.update { it.copy(micMuted = nextMuted, lastUpdateAt = System.currentTimeMillis()) }
-        addLog(LiveSpeaker.SYSTEM, if (nextMuted) "麦克风已静音" else "麦克风已恢复收音")
+        partialDebounceJob?.cancel()
+        voice?.pause()
+        _state.update {
+            it.copy(
+                micMuted = true,
+                micListening = false,
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.SYSTEM, "麦克风已静音")
     }
 
     fun togglePause() {
@@ -308,6 +343,9 @@ class LiveController(
         pendingConfirmation = null
         voice?.stop()
         voice = null
+        ttsWatchdogJob?.cancel()
+        ttsWatchdogJob = null
+        currentUtteranceId = null
         shutdownTts()
         annotationJobs.values.forEach { it.cancel() }
         annotationJobs.clear()
@@ -318,7 +356,9 @@ class LiveController(
             paused = false,
             speaking = false,
             micEnabled = false,
+            micListening = false,
             micMuted = false,
+            micError = "",
             lastPartial = "",
             pendingConfirmation = null,
             annotations = emptyList(),
@@ -695,7 +735,7 @@ class LiveController(
     private fun handleVoicePartial(text: String) {
         if (!sessionActive) return
         val settings = settingsStore.settings.value
-        _state.update { it.copy(lastPartial = text, lastUpdateAt = System.currentTimeMillis()) }
+        _state.update { it.copy(lastPartial = text, micError = "", lastUpdateAt = System.currentTimeMillis()) }
         if (!settings.liveContinuousVoice || _state.value.micMuted) return
         partialDebounceJob?.cancel()
         val candidate = text.trim()
@@ -719,7 +759,7 @@ class LiveController(
         partialDebounceJob = null
         val clean = text.trim()
         if (clean.isEmpty()) return
-        _state.update { it.copy(lastPartial = "", lastHeard = clean, lastUpdateAt = System.currentTimeMillis()) }
+        _state.update { it.copy(lastPartial = "", lastHeard = clean, micError = "", lastUpdateAt = System.currentTimeMillis()) }
         val command = LiveIntentParser.parse(clean)
         if (command != LiveCommand.INSTRUCTION) {
             provisionalText = ""
@@ -801,18 +841,26 @@ class LiveController(
                 }
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
+                        val current = currentUtteranceId
+                        if (utteranceId != null && current != null && utteranceId != current) return
                         _state.update { it.copy(speaking = true, lastUpdateAt = System.currentTimeMillis()) }
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
-                        resumeVoiceAfterSpeech()
+                        finishSpeaking(utteranceId)
+                    }
+
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        finishSpeaking(utteranceId)
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
-                        resumeVoiceAfterSpeech()
+                        finishSpeaking(utteranceId)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        finishSpeaking(utteranceId)
                     }
                 })
             } else {
@@ -822,16 +870,46 @@ class LiveController(
         tts = instance
     }
 
+    /** TTS 播报结束/失败/被停止时统一收尾：只接受当前 utterance 的回调，取消看门狗并恢复语音监听。 */
+    private fun finishSpeaking(utteranceId: String? = null) {
+        if (utteranceId != null) {
+            val current = currentUtteranceId
+            if (current != null && utteranceId != current) return
+        }
+        currentUtteranceId = null
+        ttsWatchdogJob?.cancel()
+        ttsWatchdogJob = null
+        if (!sessionActive) return
+        if (_state.value.speaking) {
+            _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
+        }
+        resumeVoiceAfterSpeech()
+    }
+
     private fun speak(text: String) {
         if (!settingsStore.settings.value.liveSpeakReplies || !sessionActive) return
         val clean = sanitizeForSpeech(text)
         if (clean.isBlank() || !ttsReady) return
+        ttsWatchdogJob?.cancel()
         runCatching {
             voice?.pause()
-            val result = tts?.speak(clean.take(150), TextToSpeech.QUEUE_FLUSH, null, "nova-live-${System.currentTimeMillis()}")
+            val utterance = clean.take(150)
+            val utteranceId = "nova-live-${System.currentTimeMillis()}"
+            currentUtteranceId = utteranceId
+            val result = tts?.speak(utterance, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (result == TextToSpeech.ERROR) {
-                _state.update { it.copy(speaking = false) }
-                resumeVoiceAfterSpeech()
+                finishSpeaking()
+                return
+            }
+            // 兜底：部分机型 TTS 不回调 onDone/onStop，这里按时长自动恢复收音，避免一直“正在播报”听不见用户。
+            val timeoutMs = (utterance.length * 180L + 5000L).coerceIn(8000L, 20000L)
+            ttsWatchdogJob = scope.launch {
+                delay(timeoutMs)
+                if (currentUtteranceId != utteranceId) return@launch
+                if (sessionActive && _state.value.speaking) {
+                    addLog(LiveSpeaker.SYSTEM, "语音播报超时，已自动恢复语音收音")
+                }
+                finishSpeaking()
             }
         }
     }
@@ -845,6 +923,9 @@ class LiveController(
     }
 
     private fun shutdownTts() {
+        ttsWatchdogJob?.cancel()
+        ttsWatchdogJob = null
+        currentUtteranceId = null
         ttsReady = false
         runCatching { tts?.stop() }
         runCatching { tts?.shutdown() }

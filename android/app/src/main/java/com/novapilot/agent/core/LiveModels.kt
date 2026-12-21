@@ -30,6 +30,135 @@ enum class LiveVisualMode {
     ERROR
 }
 
+/**
+ * Skydive 云朵/花朵核心的动效参数（纯 Kotlin、可单测）：
+ * - 倾听（含播报）：不旋转，只做呼吸式微放大/微缩小；
+ * - 干活（连接/思考/执行）：持续旋转，并叠加很轻的呼吸脉冲；
+ * - 待机：缓慢呼吸；暂停/出错：静止并降低幅度。
+ */
+object LiveOrbMotion {
+    const val WORKING_ROTATION_PERIOD_MS = 2400
+    const val WORKING_BREATH_PERIOD_MS = 1500
+    const val LISTENING_BREATH_PERIOD_MS = 1500
+    const val SPEAKING_BREATH_PERIOD_MS = 1150
+    const val IDLE_BREATH_PERIOD_MS = 2600
+    const val PAUSED_BREATH_PERIOD_MS = 2600
+    const val ERROR_BREATH_PERIOD_MS = 1800
+
+    const val LISTENING_MIN_SCALE = 0.96f
+    const val LISTENING_MAX_SCALE = 1.035f
+    const val SPEAKING_MIN_SCALE = 0.97f
+    const val SPEAKING_MAX_SCALE = 1.055f
+    const val WORKING_MIN_SCALE = 0.99f
+    const val WORKING_MAX_SCALE = 1.025f
+    const val IDLE_MIN_SCALE = 0.985f
+    const val IDLE_MAX_SCALE = 1.015f
+    const val PAUSED_SCALE = 0.94f
+    const val ERROR_MIN_SCALE = 0.955f
+    const val ERROR_MAX_SCALE = 0.98f
+
+    fun rotates(mode: LiveVisualMode): Boolean = mode == LiveVisualMode.WORKING
+
+    fun rotationPeriodMs(mode: LiveVisualMode): Int =
+        if (rotates(mode)) WORKING_ROTATION_PERIOD_MS else 0
+
+    fun breathPeriodMs(mode: LiveVisualMode, speaking: Boolean): Int = when (mode) {
+        LiveVisualMode.WORKING -> WORKING_BREATH_PERIOD_MS
+        LiveVisualMode.LISTENING -> if (speaking) SPEAKING_BREATH_PERIOD_MS else LISTENING_BREATH_PERIOD_MS
+        LiveVisualMode.IDLE -> IDLE_BREATH_PERIOD_MS
+        LiveVisualMode.PAUSED -> PAUSED_BREATH_PERIOD_MS
+        LiveVisualMode.ERROR -> ERROR_BREATH_PERIOD_MS
+    }
+
+    /** breath 为 0..1 的呼吸相位（0=最小，1=最大），返回对应模式的视觉缩放。 */
+    fun scaleFor(mode: LiveVisualMode, breath: Float, speaking: Boolean = false): Float {
+        val t = breath.coerceIn(0f, 1f)
+        return when (mode) {
+            LiveVisualMode.LISTENING -> lerp(
+                if (speaking) SPEAKING_MIN_SCALE else LISTENING_MIN_SCALE,
+                if (speaking) SPEAKING_MAX_SCALE else LISTENING_MAX_SCALE,
+                t
+            )
+            LiveVisualMode.WORKING -> lerp(WORKING_MIN_SCALE, WORKING_MAX_SCALE, t)
+            LiveVisualMode.IDLE -> lerp(IDLE_MIN_SCALE, IDLE_MAX_SCALE, t)
+            LiveVisualMode.PAUSED -> PAUSED_SCALE
+            LiveVisualMode.ERROR -> lerp(ERROR_MIN_SCALE, ERROR_MAX_SCALE, t)
+        }
+    }
+
+    private fun lerp(from: Float, to: Float, t: Float): Float = from + (to - from) * t
+}
+
+/** 语音识别错误分类（与 Android SpeechRecognizer 错误码解耦，方便单测恢复策略）。 */
+enum class VoiceErrorKind {
+    NO_MATCH,
+    SPEECH_TIMEOUT,
+    CLIENT,
+    BUSY,
+    AUDIO,
+    NETWORK,
+    PERMISSION,
+    LANGUAGE,
+    OTHER
+}
+
+/**
+ * 连续语音识别的恢复策略（纯 Kotlin、可单测）：
+ * - 静音/无匹配/超时：快速继续听，不弹错误；
+ * - CLIENT/BUSY/AUDIO/网络/未知：销毁并重建 SpeechRecognizer，短退避，避免旧实例卡死；
+ * - 无权限：停止自动重试；不支持中文：保持慢速重试并明确提示。
+ */
+object VoiceRecoveryPolicy {
+    const val STARTUP_WATCHDOG_MS = 4500L
+    const val PROGRESS_WATCHDOG_MS = 12000L
+    const val SPEECH_WATCHDOG_MS = 9000L
+    const val RESULT_WATCHDOG_MS = 4500L
+
+    fun shouldRecreate(kind: VoiceErrorKind): Boolean = when (kind) {
+        VoiceErrorKind.NO_MATCH, VoiceErrorKind.SPEECH_TIMEOUT, VoiceErrorKind.PERMISSION -> false
+        else -> true
+    }
+
+    fun shouldClearError(kind: VoiceErrorKind): Boolean =
+        kind == VoiceErrorKind.NO_MATCH || kind == VoiceErrorKind.SPEECH_TIMEOUT
+
+    fun stopsListening(kind: VoiceErrorKind): Boolean = kind == VoiceErrorKind.PERMISSION
+
+    fun retryDelayMs(kind: VoiceErrorKind, attempt: Int): Long {
+        val n = attempt.coerceAtLeast(1)
+        return when (kind) {
+            VoiceErrorKind.NO_MATCH, VoiceErrorKind.SPEECH_TIMEOUT -> 140L
+            VoiceErrorKind.CLIENT -> (350L * n).coerceAtMost(2500L)
+            VoiceErrorKind.BUSY -> (500L * n).coerceAtMost(3000L)
+            VoiceErrorKind.AUDIO -> (650L * n).coerceAtMost(4000L)
+            VoiceErrorKind.NETWORK -> (900L * n).coerceAtMost(4500L)
+            VoiceErrorKind.LANGUAGE -> 4000L
+            VoiceErrorKind.PERMISSION -> 0L
+            VoiceErrorKind.OTHER -> (1000L * n).coerceAtMost(5000L)
+        }
+    }
+
+    fun message(kind: VoiceErrorKind, errorCode: Int, attempt: Int): String = when (kind) {
+        VoiceErrorKind.NO_MATCH, VoiceErrorKind.SPEECH_TIMEOUT -> ""
+        VoiceErrorKind.CLIENT, VoiceErrorKind.BUSY ->
+            "系统语音识别服务没有响应（错误码 $errorCode），正在自动重建语音通道…"
+        VoiceErrorKind.AUDIO ->
+            "麦克风收音失败（错误码 $errorCode），可能被通话/录音/其他语音助手占用，正在重连…"
+        VoiceErrorKind.NETWORK ->
+            "语音识别网络暂时不可用（错误码 $errorCode），将自动重试；也可以直接用文字指令。"
+        VoiceErrorKind.PERMISSION ->
+            "没有麦克风权限，无法持续收音；请在系统设置中允许星控使用麦克风，或改用文字指令。"
+        VoiceErrorKind.LANGUAGE ->
+            "系统语音服务不支持中文识别（错误码 $errorCode），请在系统设置中启用中文语音服务，或改用文字指令。"
+        VoiceErrorKind.OTHER ->
+            if (attempt <= 1) {
+                "语音识别暂时不可用（错误码 $errorCode），正在自动重试；也可以直接用文字指令。"
+            } else {
+                "语音识别多次重连仍未成功（错误码 $errorCode），仍会慢速重试；建议先用文字指令，并检查系统语音服务。"
+            }
+    }
+}
+
 enum class LivePhase(val label: String) {
     IDLE("待机"),
     CONNECTING("连接中"),
@@ -126,8 +255,13 @@ data class LiveUiState(
     val active: Boolean = false,
     val phase: LivePhase = LivePhase.IDLE,
     val transport: LiveTransportMode = LiveTransportMode.COMPAT,
+    /** 用户是否希望开麦（权限已给且功能开启）。 */
     val micEnabled: Boolean = false,
+    /** 系统 SpeechRecognizer 是否真的已就绪在收音（不再被 TTS 暂停或重建中）。 */
+    val micListening: Boolean = false,
     val micMuted: Boolean = false,
+    /** 语音通道自己的诊断信息，不覆盖任务级 error。 */
+    val micError: String = "",
     val speaking: Boolean = false,
     val paused: Boolean = false,
     val lastPartial: String = "",
@@ -153,7 +287,7 @@ data class LiveUiState(
     val isListening: Boolean get() = active && phase == LivePhase.LISTENING
     val canInterrupt: Boolean
         get() = active && (phase == LivePhase.THINKING || phase == LivePhase.ACTING || phase == LivePhase.CONNECTING)
-    /** 界面动效只区分两种主状态：倾听（蓝色声波/涟漪）与干活（高速星环/扫描）；暂停、出错、待机各自静态变体。 */
+    /** 界面动效只区分两种主状态：倾听（Skydive 云朵呼吸微缩放）与干活（云朵持续旋转）；暂停、出错、待机各自静态变体。 */
     val visualMode: LiveVisualMode
         get() = when {
             !active -> LiveVisualMode.IDLE

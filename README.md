@@ -18,7 +18,7 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 
 > 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
 >
-> 当前仓库状态：**Windows v1.7.0 与 Android v1.7.0** 均已完成决策逻辑重写并互相对齐；**Android v1.8.1** 新增并打磨 Skydive 风格「实时互动」模式（连续语音边说边做、随时打断、快速文字实时追踪、悬浮 HUD 与屏幕标注；倾听/干活双态动效；只走正常 OpenAI 兼容 API，无需 Realtime Key，并优化了精简提示词、上下文压缩、55ms 控件树自适应轮询与短退避思考闭环）。Windows 63 项自动化测试与启动冒烟通过；Android 25 个测试类 / 265 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
+> 当前仓库状态：**Windows v1.7.0 与 Android v1.7.0** 均已完成决策逻辑重写并互相对齐；**Android v1.8.2** 在 Skydive 风格「实时互动」基础上修复了连续语音“听不进去”的问题（麦克风前台服务类型 + 语音识别器重建/三段看门狗 + TTS 恢复兜底 + 明确语音诊断），并把主界面与 HUD 状态灯重做成参考图的 8 瓣浅蓝渐变云朵核心：**倾听时呼吸式微放大/微缩小，干活时整朵云持续旋转**。实时互动只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 26 个测试类 / 271 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
 
@@ -32,16 +32,16 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 - **个人资源库**：保存常用提示词、资料、参考图与工作流模板，在对话中用 `@` 或名字引用。
 - **模型与 API 灵活管理**：官方 DeepSeek 预填 DeepSeek 官方接口与模型；支持最多 6 套配置自定义备注、一键切换、扫描 `/models` 选择模型；支持用量与费用估算。
 - **安全确认**：删除文件、支付、发送消息等敏感动作按策略确认；每个任务可随时停止或暂停补充指令。
-- **实时互动（Android v1.8.1，Skydive 风格双态动效）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key），快速/便宜两套 API 切换后实时互动随之切换；**倾听**为蓝色慢速涟漪 + 声波柱，**干活**为高速彗尾星环 + 雷达扫描 + 菱形核心，HUD 状态灯同步切换；运行思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
+- **实时互动（Android v1.8.2，Skydive 云朵核心）**：底部「实时」标签，连续语音边说边做并随时打断、快速文字指令实时追踪、可拖动悬浮 HUD 与屏幕标注（圆圈/方框/箭头/标点 + 文字）。**只走正常 OpenAI 兼容 API**（复用当前生效接口，无需 Realtime Key）。主界面与 HUD 状态灯为 8 瓣浅蓝渐变云朵 + 深蓝播放核心：**倾听时呼吸式微放大/微缩小（播报转紫），连接/思考/执行时整朵云持续旋转**；语音固定中文识别，含麦克风前台服务类型、识别器自动重建、启动/收音/出结果三段看门狗、TTS 超时恢复与明确错误诊断；思考链路精简为专用短提示词 + 末 8 条动作/压缩反馈、动作后 55ms 控件树自适应轮询与 45ms 尾停顿、350ms 起短退避，无步数上限。
 
 ## 双端版本一览
 
 | 平台 | 最新版本 | 技术栈 | 状态 |
 |---|---|---|---|
 | Windows 10/11 x64 | **v1.7.0** | .NET 8 / WPF | 63 项测试通过，Release 冒烟通过；[说明](windows/README.md) · [核查报告](windows/质量核查报告.md) |
-| Android 8.0+（API 26+） | **v1.8.1** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection | 25 个测试类 / 265 项 JVM 单元测试通过；Lint 0 错误（1 个既有警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
+| Android 8.0+（API 26+） | **v1.8.2** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection | 26 个测试类 / 271 项 JVM 单元测试通过；Lint 0 错误（1 个既有警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
 
-Android v1.8.1 在 v1.7.0 判别核心之上完善「实时互动（Skydive 风格）」：连续语音边说边做与打断、快速文字实时追踪、可拖动 HUD 与屏幕标注（`annotate` 动作）、倾听/干活双态动效；移除 Realtime Key / WebSocket 路线，实时互动只走正常 OpenAI 兼容 API（复用当前生效接口与视觉模型，不需额外配置），并重写运行思考闭环（精简实时系统提示词、最近 8 条动作与压缩反馈、55ms 控件树自适应轮询 + 45ms 尾停顿、350ms 起短退避、步进间隔 ≤120ms、无步数上限）；原有安全确认与循环保护在实时模式中继续生效。Windows 端暂未同步实时互动，后续版本对齐。
+Android v1.8.2 聚焦「实时互动」的语音可用性与视觉重做：前台服务新增 `FOREGROUND_SERVICE_MICROPHONE` 权限与 `specialUse|microphone` 类型（仅实时开麦时升级，切到其他 App 仍可收音）；重写 `ContinuousVoiceRecognizer`（固定 `zh-CN`、CLIENT/BUSY/AUDIO/网络错误销毁重建、启动 4.5 秒/收音 9~12 秒/出结果 4.5 秒看门狗、pause 时释放识别器、generation 防止迟到回调污染）；`LiveController` 增加真实 `micListening` 与独立 `micError`、单键「重连语音」、TTS utterance 校验与 8~20 秒播报超时兜底；`LiveOrb` 与 HUD `LivePulseDotView` 改为参考图的 Skydive 风格 8 瓣云朵与深蓝播放核心，倾听呼吸微缩放、干活整朵旋转，并重排运行态状态卡为居中大云朵布局。v1.8.1 引入的正常 API 单路线、精简提示词、55ms 控件树轮询与短退避保持不变。Windows 端暂未同步实时互动，后续版本对齐。
 
 Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的控件观察、`[禁用]` 标记、点击自动校准（≤18 像素）、最近控件反馈、控件树 + 截图 SHA-256 联合指纹、重复动作第 2 次提醒 / 第 3 次阻止、A-B-A-B 循环提醒、按动作自适应停顿、`wait` 条件等待（`until_text` / `until_app`）和六步决策提示词。平台差异保留：Windows 用 `hold_and_click` 模拟键鼠同时操作，Android 用多指 `combo` 模拟「边跑边放技能」。
 
@@ -51,7 +51,7 @@ Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的�
 
 1. 在仓库的 [Releases](https://github.com/kelasong715/AI-Phone-PC-Agent-NovaPilot-by-Corazon/releases) 页面下载 Windows 压缩包 `NovaPilot-Windows-1.7.0-win-x64.zip`；校验值见 `SHA256SUMS.txt`。
 2. Windows 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64，框架依赖发布，未内置运行时）。
-3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.1 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。
+3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.2 APK，安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。
 4. 进入「设置」，API 默认使用 **DeepSeek 官方接口** `https://api.deepseek.com/v1`；填入你自己的 API Key，点击「测试连接」或「扫描模型」选择模型，保存即可。
 
 ### 从源码构建
@@ -90,7 +90,7 @@ cd android
 │  ├─ build.ps1
 │  ├─ README.md
 │  └─ 质量核查报告.md
-├─ android/                      # Android v1.8.1 完整源码与 Gradle 工程
+├─ android/                      # Android v1.8.2 完整源码与 Gradle 工程
 │  ├─ app/src/main/              # Kotlin / Compose / 无障碍服务 / AIDL
 │  ├─ app/src/test/              # JVM 单元测试
 │  ├─ gradle/wrapper/            # Gradle Wrapper 8.7
@@ -105,6 +105,14 @@ cd android
 ```
 
 ## 版本亮点
+
+### Android v1.8.2 · 实时语音收音修复 + Skydive 云朵核心
+
+- **语音“听不进去”修复**：清单新增 `FOREGROUND_SERVICE_MICROPHONE`，`AgentForegroundService` 声明 `specialUse|microphone` 并在实时真正开麦时才升级为麦克风前台服务类型（API 30+ 且已授权），切到其他 App 后不再被系统静默掐断麦克风；静音/停止时降级回 `specialUse`。
+- **识别器重建与三段看门狗**：`ContinuousVoiceRecognizer` 固定 `zh-CN` 与更短停顿参数；`CLIENT/BUSY/AUDIO/网络/未知` 错误不再复用旧实例，直接销毁重建并按错误类型退避；启动 4.5 秒、收音 9~12 秒、结束说话后 4.5 秒不出结果都会自动重建；TTS 暂停时释放识别器、恢复时新建，杜绝国产 ROM 上 `cancel()` 后复用卡死；所有回调带 generation 校验。
+- **状态真实与可诊断**：`LiveUiState` 新增 `micListening`（真实就绪）与独立 `micError`；单键语音按钮在「开启语音 / 开麦 / 重连语音 / 静音」间切换，错误会在状态卡与 HUD 明确显示原因和错误码；TTS 用 utteranceId 校验当前播报并加 8~20 秒超时兜底，避免一直卡在“正在播报”听不见用户。
+- **Skydive 风格云朵 UI**：主界面 172dp 待机云朵、运行态 168dp 居中大云朵，HUD 左侧 30dp 云朵状态灯；8 瓣浅蓝渐变云朵 + 深蓝圆角播放核心、双层高光描边、柔光外晕与小光点，对齐参考图；**倾听/播报只做呼吸式微放大/微缩小（播报转紫），连接/思考/执行整朵云持续旋转**；暂停/出错分别切换灰蓝暂停条与红色警示。
+- **测试与构建**：版本升至 `versionCode 14` / `versionName 1.8.2`；新增 `LiveVoiceV182Test` 6 项（呼吸/旋转参数、状态字段、恢复策略与看门狗边界），合计 **26 个测试类 / 271 项全部通过**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建、v2 签名与版本清单校验通过；未做真机与真实 API Key 验收，Windows 待同步。
 
 ### Android v1.8.1 · 正常 API 单路线 + Skydive 双态动效 + 思考闭环优化
 
@@ -154,6 +162,7 @@ cd android
 - [x] 建立 Release：`windows-v1.7.0`、`android-v1.7.0`、`v1.7.0` 汇总版，上传 Windows 应用包 / Android APK / 源码包与 SHA-256 校验值
 - [x] 发布 Android v1.8.0：实时互动模式 APK 与源码包
 - [x] 发布 Android v1.8.1：正常 API 单路线 + Skydive 双态动效 + 思考闭环优化 APK 与源码包
+- [x] 发布 Android v1.8.2：实时语音收音修复 + Skydive 云朵核心 APK 与源码包
 
 ## 作者与许可证
 
