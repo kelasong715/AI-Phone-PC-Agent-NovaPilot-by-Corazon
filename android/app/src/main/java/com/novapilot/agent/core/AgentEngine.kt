@@ -8,7 +8,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
-import java.security.MessageDigest
 
 interface DeviceController {
     /** 任务开始时回到桌面，避免模型观察 NovaPilot 自身界面。 */
@@ -77,16 +76,18 @@ class AgentEngine(
         var visionBlocked = false
         var parseRetriesUsed = 0
         var correction: String? = null
-        var lastFailedSignature: String? = null
-        var consecutiveFailures = 0
         var warning: String? = null
+        var policyWarning: String? = null
         var toolFeedback: String? = null
         var consecutiveThink = 0
         val steeringNotes = ArrayList<String>()
         var stagnationWarning: String? = null
         var lastUiFingerprint: String? = null
         var lastActionExpectedScreenChange = false
+        var lastScreenUnchanged = false
+        var lastActionFailed = false
         var noProgressStreak = 0
+        val loopGuard = DecisionLoopGuard()
 
         listener.onPhase(TaskPhase.THINKING, "正在准备手机屏幕…", 1, limit)
         if (params.pressHomeAtStart) {
@@ -122,25 +123,32 @@ class AgentEngine(
                 return RunResult.Failed("读取屏幕失败：${e.message ?: e.javaClass.simpleName}", steps.toList())
             }
 
-            // 2.5) 防原地打转：仅在宿主提供控制且界面有可读控件树时启用（纯画布/游戏界面不误判）。
-            if (control != null) {
-                val fingerprint = uiFingerprint(observation)
-                if (fingerprint == null) {
-                    lastUiFingerprint = null
+            // 2.5) 界面变化检测：控件树 + 截图哈希（游戏/画布也能识别画面变化）；连续无变化提醒/暂停仅在宿主提供控制时启用
+            val fingerprint = DecisionPolicy.uiFingerprint(observation)
+            if (fingerprint == null) {
+                lastUiFingerprint = null
+                lastScreenUnchanged = false
+                if (control != null) {
                     noProgressStreak = 0
                     stagnationWarning = null
-                } else {
-                    val previous = lastUiFingerprint
-                    if (previous != null && lastActionExpectedScreenChange) {
-                        lastActionExpectedScreenChange = false
-                        if (fingerprint == previous) {
+                }
+            } else {
+                val previous = lastUiFingerprint
+                if (previous != null && lastActionExpectedScreenChange) {
+                    lastActionExpectedScreenChange = false
+                    val unchanged = fingerprint == previous
+                    lastScreenUnchanged = unchanged
+                    if (control != null) {
+                        if (unchanged) {
                             noProgressStreak++
                         } else {
                             noProgressStreak = 0
                             stagnationWarning = null
                         }
                     }
-                    lastUiFingerprint = fingerprint
+                }
+                lastUiFingerprint = fingerprint
+                if (control != null) {
                     if (noProgressStreak >= STAGNATION_WARN_THRESHOLD) {
                         stagnationWarning =
                             "连续 $noProgressStreak 步操作后界面完全没有变化，可能操作未生效或页面已卡住。" +
@@ -162,6 +170,7 @@ class AgentEngine(
                         }
                         noProgressStreak = 0
                         lastActionExpectedScreenChange = false
+                        lastScreenUnchanged = false
                         stagnationWarning = "用户已确认继续。此前连续 $streakBeforePause 步界面没有变化，" +
                             "请立刻换一种做法，不要重复刚才的操作。"
                     }
@@ -173,6 +182,11 @@ class AgentEngine(
             pendingToolImages.clear()
             val roundFeedback = toolFeedback
             toolFeedback = null
+            val combinedWarning = listOfNotNull(warning, stagnationWarning, policyWarning)
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+                .takeIf { it.isNotBlank() }
+            policyWarning = null
 
             // 1) 请求模型并解析动作；格式纠正重试复用同一份屏幕观察与截图，不重新截屏
             var decision: AgentDecision? = null
@@ -191,7 +205,7 @@ class AgentEngine(
                         observation = observation,
                         stepLog = stepLog.toList(),
                         correction = correction,
-                        warning = listOfNotNull(warning, stagnationWarning).joinToString("\n").takeIf { it.isNotBlank() },
+                        warning = combinedWarning,
                         feedback = roundFeedback,
                         userSteering = steeringNotes.joinToString("\n").takeIf { it.isNotBlank() }
                     )
@@ -234,6 +248,7 @@ class AgentEngine(
                                 }
                                 lastUiFingerprint = null
                                 lastActionExpectedScreenChange = false
+                                lastScreenUnchanged = false
                                 continue
                             }
                         }
@@ -282,9 +297,10 @@ class AgentEngine(
                 }
 
                 is AgentDecision.Act -> {
-                    val action = resolvedDecision.action
+                    var action = resolvedDecision.action
                     val thought = resolvedDecision.thought.trim().take(160)
-                    val summary = action.summary()
+                    var snapNote: String? = null
+                    var summary = action.summary()
 
                     // 2.8) 暂停检查：若模型思考期间用户暂停，先等待继续；暂停期间收到补充指令则取消原动作重新决策
                     control?.awaitResume()
@@ -297,7 +313,50 @@ class AgentEngine(
                         warning = "用户在你暂停期间补充了指令，原定操作「$summary」已取消，请按补充指令重新决策。"
                         lastUiFingerprint = null
                         lastActionExpectedScreenChange = false
+                        lastScreenUnchanged = false
                         continue
+                    }
+
+                    // 2.9) 决策优化：点击靠近控件边缘时校准到中心，并在真正执行前检查重复动作保护
+                    if (action.isDeviceAction()) {
+                        val optimization = DecisionPolicy.optimizeClick(action, observation)
+                        if (optimization.adjusted) {
+                            action = optimization.action
+                            snapNote = optimization.note
+                            summary = action.summary()
+                        }
+                        val guard = loopGuard.inspect(action, lastActionFailed || lastScreenUnchanged)
+                        if (guard.blocked) {
+                            val guardFeedback = guard.feedback ?: "同一个动作连续无效，已阻止重复执行。"
+                            val blockedStep = AgentStep(
+                                index = stepNo,
+                                thought = thought,
+                                actionType = "decision_guard",
+                                actionSummary = "阻止重复动作：$summary",
+                                result = guardFeedback,
+                                success = false,
+                                risky = false
+                            )
+                            steps.add(blockedStep)
+                            listener.onStep(blockedStep)
+                            val compactGuard = guardFeedback.replace(Regex("\\s+"), " ").take(220)
+                            stepLog.addLast(
+                                buildString {
+                                    append("步骤").append(stepNo).append("：")
+                                    if (thought.isNotBlank()) append(thought.take(70)).append(" → ")
+                                    append(summary).append(" ⇒ 被程序阻止：").append(compactGuard)
+                                }
+                            )
+                            while (stepLog.size > MAX_STEP_LOG) stepLog.removeFirst()
+                            policyWarning = guardFeedback
+                            lastActionFailed = true
+                            lastScreenUnchanged = false
+                            lastActionExpectedScreenChange = false
+                            currentStep = stepNo
+                            if (limit > 0 && currentStep >= limit) break
+                            continue
+                        }
+                        policyWarning = guard.warning
                     }
                     listener.onPhase(TaskPhase.ACTING, "准备执行：$summary", stepNo, limit)
 
@@ -344,25 +403,35 @@ class AgentEngine(
                         warning = "用户在你暂停期间补充了指令，原定操作「$summary」已取消，请按补充指令重新决策。"
                         lastUiFingerprint = null
                         lastActionExpectedScreenChange = false
+                        lastScreenUnchanged = false
                         continue
                     }
                     listener.onPhase(TaskPhase.ACTING, "正在执行：$summary", stepNo, limit)
                     var feedbackForNext: String? = null
                     val result = try {
-                        if (action.isLocalTool()) {
-                            if (action is AgentAction.Think) consecutiveThink++ else consecutiveThink = 0
-                            val execution = executeLocalTool(
-                                action = action,
-                                context = context,
-                                pendingImages = pendingToolImages,
-                                imageCountSoFar = taskImages.size,
-                                consecutiveThink = consecutiveThink
-                            )
-                            feedbackForNext = execution.feedback.take(MAX_TOOL_FEEDBACK_CHARS)
-                            ActionResult(execution.result.success, execution.displayMessage)
-                        } else {
-                            consecutiveThink = 0
-                            device.execute(action)
+                        when {
+                            action is AgentAction.Wait -> {
+                                consecutiveThink = 0
+                                executeWait(action)
+                            }
+
+                            action.isLocalTool() -> {
+                                if (action is AgentAction.Think) consecutiveThink++ else consecutiveThink = 0
+                                val execution = executeLocalTool(
+                                    action = action,
+                                    context = context,
+                                    pendingImages = pendingToolImages,
+                                    imageCountSoFar = taskImages.size,
+                                    consecutiveThink = consecutiveThink
+                                )
+                                feedbackForNext = execution.feedback.take(MAX_TOOL_FEEDBACK_CHARS)
+                                ActionResult(execution.result.success, execution.displayMessage)
+                            }
+
+                            else -> {
+                                consecutiveThink = 0
+                                device.execute(action)
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -397,35 +466,41 @@ class AgentEngine(
                     stepLog.addLast(logLine)
                     while (stepLog.size > MAX_STEP_LOG) stepLog.removeFirst()
 
-                    val signature = actionSignature(action)
+                    val deviceAction = action.isDeviceAction()
+                    if (deviceAction) loopGuard.record(action)
+
                     if (result.success) {
-                        lastFailedSignature = null
-                        consecutiveFailures = 0
                         warning = null
-                    } else {
-                        if (signature == lastFailedSignature) {
-                            consecutiveFailures++
+                    }
+                    if (!action.isLocalTool()) {
+                        feedbackForNext = if (result.success) {
+                            when {
+                                !snapNote.isNullOrBlank() ->
+                                    "决策优化：$snapNote。请在下一步核对这次点击是否点中了目标控件。"
+                                action is AgentAction.Tap && resultText.contains("落点") ->
+                                    "上一步点击反馈：$resultText。请核对命中的控件是否就是目标；如果不是，立刻用 press_back 纠正，" +
+                                        "并改用 tap_text 或控件中心坐标。"
+                                else -> feedbackForNext
+                            }
                         } else {
-                            lastFailedSignature = signature
-                            consecutiveFailures = 1
-                        }
-                        warning = if (consecutiveFailures >= 2) {
-                            "同一操作「$summary」已连续失败 $consecutiveFailures 次。不要继续重复，" +
-                                "请更换定位方式、滚动查找、返回上一页，或使用 ask_user 请用户帮忙。"
-                        } else {
-                            null
+                            val noteSuffix = if (!snapNote.isNullOrBlank()) "（$snapNote）" else ""
+                            "上一步「$summary」执行失败：$resultText$noteSuffix。请先分析原因（坐标是否正确、是否需要滚动、" +
+                                "控件是否禁用、是否该改用 tap_text 或其它动作），换一种方式重试，不要原样重复。"
                         }
                     }
-                    // 只有本地工具才把完整反馈交给下一轮；界面动作只回到屏幕观察
+                    // 工具反馈或点击/失败反馈交给下一轮；普通界面动作只回到屏幕观察
                     toolFeedback = feedbackForNext
                     // 供下一步判断「操作后界面是否发生变化」；wait 与本地工具不参与防打转比较
-                    lastActionExpectedScreenChange = !action.isLocalTool() && action !is AgentAction.Wait
+                    lastActionFailed = !result.success
+                    lastScreenUnchanged = false
+                    lastActionExpectedScreenChange = deviceAction
 
                     currentStep = stepNo
                     // limit <= 0 表示无上限：不主动停下，直到任务完成、向用户提问或用户点击停止
                     if (limit > 0 && currentStep >= limit) break
                     listener.onPhase(TaskPhase.THINKING, "等待界面稳定…", currentStep + 1, limit)
-                    if (settings.stepDelayMs > 0) sleeper(settings.stepDelayMs)
+                    val settleMs = DecisionPolicy.settleDelayMs(action, settings.stepDelayMs)
+                    if (settleMs > 0) sleeper(settleMs)
                 }
             }
         }
@@ -434,6 +509,73 @@ class AgentEngine(
             "已达到最大执行步数（$limit），任务已自动停止。你可以继续发送消息让它接着完成。",
             steps.toList()
         )
+    }
+
+    /** 执行 wait：固定等待或条件等待（界面出现指定文字/应用即继续，超时失败）。 */
+    private suspend fun executeWait(action: AgentAction.Wait): ActionResult {
+        if (!action.isConditional) {
+            val ms = action.ms.coerceIn(100L, 15000L)
+            sleeper(ms)
+            return ActionResult(true, "已等待 $ms 毫秒")
+        }
+
+        val timeout = action.timeoutMs.coerceIn(200L, 15000L)
+        val poll = action.pollMs.coerceIn(100L, 1500L)
+        val targetText = action.untilText?.trim()?.takeIf { it.isNotEmpty() }
+        val targetApp = action.untilApp?.trim()?.takeIf { it.isNotEmpty() }
+        var waited = 0L
+        var lastReadError: String? = null
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            try {
+                val current = device.observe(false)
+                val matchedText = targetText != null && waitTextMatched(current, targetText)
+                val matchedApp = targetApp != null && waitAppMatched(current, targetApp)
+                if (matchedText || matchedApp) {
+                    val what = buildList {
+                        if (matchedText) add("文字「${targetText!!.take(40)}」")
+                        if (matchedApp) add("应用「${targetApp!!.take(40)}」")
+                    }.joinToString(" 和 ")
+                    return ActionResult(true, "等待成功：已检测到$what（等待 ${waited}ms）")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DeviceUnavailableException) {
+                throw e
+            } catch (e: Throwable) {
+                lastReadError = e.message ?: e.javaClass.simpleName
+            }
+            if (waited >= timeout) {
+                val desc = buildList {
+                    targetText?.let { add("文字「${it.take(40)}」") }
+                    targetApp?.let { add("应用「${it.take(40)}」") }
+                }.joinToString(" 或 ")
+                val errorNote = lastReadError?.let { "；最近一次读屏错误：$it" }.orEmpty()
+                return ActionResult(
+                    false,
+                    "等待超时：${timeout}ms 内未检测到$desc$errorNote。请先观察当前界面，不要原样重复等待。"
+                )
+            }
+            val sleepMs = poll.coerceAtMost(timeout - waited)
+            sleeper(sleepMs)
+            waited += sleepMs
+        }
+    }
+
+    private fun waitTextMatched(observation: ScreenObservation, query: String): Boolean {
+        if (query.isBlank()) return false
+        if (observation.appLabel.contains(query, ignoreCase = true)) return true
+        return observation.elements.any { el ->
+            el.text?.contains(query, ignoreCase = true) == true ||
+                el.description?.contains(query, ignoreCase = true) == true ||
+                el.hint?.contains(query, ignoreCase = true) == true
+        }
+    }
+
+    private fun waitAppMatched(observation: ScreenObservation, query: String): Boolean {
+        if (query.isBlank()) return false
+        return observation.appLabel.contains(query, ignoreCase = true) ||
+            observation.packageName.contains(query, ignoreCase = true)
     }
 
     private suspend fun executeLocalTool(
@@ -732,32 +874,6 @@ class AgentEngine(
                 heartbeat.cancel()
             }
         }
-    }
-
-    private fun actionSignature(action: AgentAction): String = action.toString()
-
-    /**
-     * 生成当前界面控件结构的指纹，用于检测“操作后界面毫无变化”。
-     * 控件树为空（游戏/画布/WebView）时返回 null，不启用防打转以免误判动画画面。
-     */
-    private fun uiFingerprint(observation: ScreenObservation): String? {
-        if (observation.elements.isEmpty()) return null
-        val sb = StringBuilder()
-        sb.append(observation.packageName).append('|').append(observation.width).append('x').append(observation.height)
-        observation.elements.forEach { el ->
-            sb.append('|')
-                .append(el.text.orEmpty()).append('~')
-                .append(el.description.orEmpty()).append('~')
-                .append(el.hint.orEmpty()).append('~')
-                .append(el.bounds.left).append(',').append(el.bounds.top).append(',')
-                .append(el.bounds.right).append(',').append(el.bounds.bottom).append('~')
-                .append(if (el.clickable) '1' else '0')
-                .append(if (el.editable) '1' else '0')
-                .append(if (el.scrollable) '1' else '0')
-                .append(if (el.focused) '1' else '0')
-        }
-        val bytes = MessageDigest.getInstance("SHA-1").digest(sb.toString().toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     companion object {

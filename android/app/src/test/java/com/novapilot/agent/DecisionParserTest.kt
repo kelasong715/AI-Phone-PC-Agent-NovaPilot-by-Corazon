@@ -310,7 +310,7 @@ class DecisionParserTest {
     fun parsesWaitAndClampsRange() {
         assertEquals(AgentDecision.Act("", AgentAction.Wait(800)), ok("""{"action":"wait","args":{}}"""))
         assertEquals(AgentDecision.Act("", AgentAction.Wait(100)), ok("""{"action":"wait","args":{"ms":1}}"""))
-        assertEquals(AgentDecision.Act("", AgentAction.Wait(5000)), ok("""{"action":"wait","args":{"ms":99999}}"""))
+        assertEquals(AgentDecision.Act("", AgentAction.Wait(15000)), ok("""{"action":"wait","args":{"ms":99999}}"""))
         assertTrue(err("""{"action":"wait","args":{"ms":"soon"}}""").contains("数字"))
     }
 

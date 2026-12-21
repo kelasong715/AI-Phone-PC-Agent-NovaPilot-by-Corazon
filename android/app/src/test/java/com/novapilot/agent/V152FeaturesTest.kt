@@ -436,7 +436,13 @@ class V152FeaturesTest {
         val prompts = mutableListOf<String>()
         val llm = FakeLlm { index, messages ->
             prompts.add(messages.last { it.role == "user" }.content)
-            if (index < 6) act("tap_text", """{"text":"搜索"}""") else finish("已换方法完成")
+            if (index < 6) {
+                // 使用不同动作，避免触发 v1.7.0 的重复动作拦截，从而专注验证无变化提醒与停滞暂停
+                val labels = listOf("搜索", "消息", "主页", "发现")
+                act("tap_text", """{"text":"${labels[index % labels.size]}"}""")
+            } else {
+                finish("已换方法完成")
+            }
         }
         val device = FakeDevice()
         val listener = RecordingListener()

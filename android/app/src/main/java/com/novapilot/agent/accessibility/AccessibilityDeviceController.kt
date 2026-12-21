@@ -23,6 +23,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import androidx.annotation.RequiresApi
 import com.novapilot.agent.core.ActionResult
 import com.novapilot.agent.core.AgentAction
+import com.novapilot.agent.core.DecisionPolicy
 import com.novapilot.agent.core.DeviceController
 import com.novapilot.agent.core.DeviceUnavailableException
 import com.novapilot.agent.core.GesturePlanner
@@ -138,7 +139,7 @@ class AccessibilityDeviceController(
                 AgentAction.QuickSettings -> openQuickSettings()
                 is AgentAction.OpenUrl -> openUrl(action.url)
                 is AgentAction.Wait -> {
-                    val ms = action.ms.coerceIn(100L, 5000L)
+                    val ms = action.ms.coerceIn(100L, 15000L)
                     delay(ms)
                     ActionResult(true, "已等待 $ms 毫秒")
                 }
@@ -403,9 +404,11 @@ class AccessibilityDeviceController(
         if (!ok) {
             return ActionResult(false, "点击 (${action.x}, ${action.y}) 未被系统执行，可能无障碍服务已断开或界面正在切换。")
         }
-        val hit = ScreenCoordinateSpace.hitElement(lastCanvasElements, action.x, action.y)
-        val hitLabel = hit?.let { truncate(ScreenCoordinateSpace.labelOf(it), 24) }.orEmpty()
-        val suffix = if (hitLabel.isNotBlank()) "，落点命中控件「$hitLabel」" else ""
+        val suffix = if (lastCanvasElements.isNotEmpty()) {
+            "，${DecisionPolicy.describeClickTarget(lastCanvasElements, action.x, action.y)}"
+        } else {
+            ""
+        }
         return ActionResult(true, "已点击坐标 (${action.x}, ${action.y})$suffix")
     }
 
@@ -474,9 +477,14 @@ class AccessibilityDeviceController(
         }
         if (action.points.size == 1) {
             val point = action.points.first()
+            val suffix = if (lastCanvasElements.isNotEmpty()) {
+                "，${DecisionPolicy.describeClickTarget(lastCanvasElements, point.x, point.y)}"
+            } else {
+                ""
+            }
             return ActionResult(
                 true,
-                "已连点 (${point.x}, ${point.y}) ${plan.totalTaps} 次，间隔 ${point.intervalMs}ms，共 ${plan.totalDurationMs}ms"
+                "已连点 (${point.x}, ${point.y}) ${plan.totalTaps} 次，间隔 ${point.intervalMs}ms，共 ${plan.totalDurationMs}ms$suffix"
             )
         }
         return ActionResult(

@@ -526,6 +526,7 @@ data class ScreenElement(
     val scrollable: Boolean = false,
     val focused: Boolean = false,
     val password: Boolean = false,
+    val enabled: Boolean = true,
     val className: String? = null
 ) {
     /** 用于展示、匹配与风险识别的首选文案。 */
@@ -701,8 +702,16 @@ sealed interface AgentAction {
         override val typeName: String = "open_url"
     }
 
-    data class Wait(val ms: Long) : AgentAction {
+    /** 等待界面加载：默认固定等待 [ms]；提供 untilText / untilApp 时改为条件等待，出现即继续、超时失败。 */
+    data class Wait(
+        val ms: Long,
+        val untilText: String? = null,
+        val untilApp: String? = null,
+        val timeoutMs: Long = 800L,
+        val pollMs: Long = 250L
+    ) : AgentAction {
         override val typeName: String = "wait"
+        val isConditional: Boolean get() = !untilText.isNullOrBlank() || !untilApp.isNullOrBlank()
     }
 
     data class Think(val note: String) : AgentAction {
@@ -743,6 +752,9 @@ fun AgentAction.isLocalTool(): Boolean =
         this is AgentAction.ViewImage ||
         this is AgentAction.GetClipboard ||
         this is AgentAction.SetClipboard
+
+/** 真正会改变屏幕状态、需要重复动作保护的动作（本地工具与 wait 不参与）。 */
+fun AgentAction.isDeviceAction(): Boolean = !isLocalTool() && this !is AgentAction.Wait
 
 sealed interface AgentDecision {
     data class Act(val thought: String, val action: AgentAction) : AgentDecision
@@ -788,7 +800,17 @@ fun AgentAction.summary(): String {
         AgentAction.Notifications -> "下拉通知栏"
         AgentAction.QuickSettings -> "打开快捷设置"
         is AgentAction.OpenUrl -> "打开网页 ${short(url, 36)}"
-        is AgentAction.Wait -> "等待 ${ms}ms"
+        is AgentAction.Wait -> {
+            if (isConditional) {
+                val parts = buildList {
+                    untilText?.trim()?.takeIf { it.isNotEmpty() }?.let { add("文字「${short(it)}」") }
+                    untilApp?.trim()?.takeIf { it.isNotEmpty() }?.let { add("应用「${short(it)}」") }
+                }.joinToString(" 或 ")
+                "等待出现$parts（最多 ${timeoutMs}ms）"
+            } else {
+                "等待 ${ms}ms"
+            }
+        }
         is AgentAction.Think -> "思考规划：${short(note, 40)}"
         is AgentAction.WebSearch -> "联网搜索「${short(query, 30)}」"
         is AgentAction.WebFetch -> "读取网页 ${short(url, 36)}"

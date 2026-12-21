@@ -18,16 +18,16 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 
 > 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
 >
-> 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写、63 项自动化测试与启动冒烟；**Android v1.6.1** 保持上一稳定版。v1.7.0 的通用判别策略已整理在 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，供 Android 后续同步。详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
+> 当前仓库状态：**Windows v1.7.0 与 Android v1.7.0** 均已完成决策逻辑重写并互相对齐。Windows 63 项自动化测试与启动冒烟通过；Android 23 个测试类 / 248 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
 
 - **双模式协作**：`工作模式`直接操控桌面/手机完成任务；`对话模式`基于历史对话与任务记录总结、分析、给建议，不误触设备。
-- **会观察、会判断**：每轮采集窗口标题、可见窗口、控件树与截图；优先按控件名称点击，其次控件中心坐标，最后才用截图估算。
-- **点击更准**：控件树直接输出 `中心(cx,cy)` 与 `[禁用]`；落点偏离命名控件边缘 18 像素内会自动校准到中心，并把命中结果反馈给模型核对（Windows v1.7.0）。
-- **防打转、防烧 Token**：重复无效动作先提醒、第 3 次直接阻止；A-B-A-B 两步循环提醒；无进展自动暂停；多套 API 可开启失败自动切换。
-- **条件等待**：`wait` 可等待指定文字或窗口出现，默认最长 8 秒，出现即继续，超时提示换方法（Windows v1.7.0）。
-- **边跑边放技能**：`hold_and_click` 支持按住方向键的同时在鼠标位置连点，取消或异常也会释放按键（Windows v1.7.0；Android 使用多指 `combo` 手势）。
+- **会观察、会判断**：每轮采集窗口标题、可见窗口、控件树与截图；BFS 广度优先读取控件并优先保留交互控件；按六步流程判断（看结果→看现场→判加载→选最稳动作→动手前自检→动手后核对）。
+- **点击更准**：控件树直接输出 `中心(cx,cy)` 与 `[禁用]`；落点偏离命名控件边缘 18 像素内会自动校准到中心，并把命中结果反馈给模型核对（Windows / Android v1.7.0 双端）。
+- **防打转、防烧 Token**：重复无效动作先提醒、第 3 次直接阻止；A-B-A-B 两步循环提醒；无进展自动暂停；多套 API 可开启失败自动切换（双端 v1.7.0）。
+- **条件等待**：`wait` 可等待指定文字或应用/窗口出现，默认最长 8 秒，出现即继续，超时提示换方法（双端 v1.7.0）。
+- **边跑边放技能**：Windows 用 `hold_and_click` 按住方向键同时在鼠标位置连点；Android 用多指 `combo` 手势（按住摇杆同时连点技能键），取消或异常时也会清理手势状态。
 - **图片输入与图片名识别**：可发图让助手理解并操作；文字里提到已附图/资源库图片的名字也能自动匹配。
 - **个人资源库**：保存常用提示词、资料、参考图与工作流模板，在对话中用 `@` 或名字引用。
 - **模型与 API 灵活管理**：官方 DeepSeek 预填 DeepSeek 官方接口与模型；支持最多 6 套配置自定义备注、一键切换、扫描 `/models` 选择模型；支持用量与费用估算。
@@ -38,9 +38,9 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 | 平台 | 最新版本 | 技术栈 | 状态 |
 |---|---|---|---|
 | Windows 10/11 x64 | **v1.7.0** | .NET 8 / WPF | 63 项测试通过，Release 冒烟通过；[说明](windows/README.md) · [核查报告](windows/质量核查报告.md) |
-| Android 8.0+（API 26+） | **v1.6.1** | Kotlin / Jetpack Compose / 无障碍服务 | 232 项 JVM 单元测试重新执行通过；APK 构建与使用说明见 [android/README.md](android/README.md) |
+| Android 8.0+（API 26+） | **v1.7.0** | Kotlin / Jetpack Compose / 无障碍服务 | 23 个测试类 / 248 项 JVM 单元测试通过；Lint 0 错误；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
 
-Windows v1.7.0 新增能力（自动校准、重复动作阻止、联合界面指纹、条件等待、`hold_and_click`、观察预算与 BFS 控件树）**尚未移植到 Android**；Android 当前仍具备双模式、图片输入、资源库、多套 API、模型扫描、多指组合手势、防打转、精确点击反馈等能力。
+Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的控件观察、`[禁用]` 标记、点击自动校准（≤18 像素）、最近控件反馈、控件树 + 截图 SHA-256 联合指纹、重复动作第 2 次提醒 / 第 3 次阻止、A-B-A-B 循环提醒、按动作自适应停顿、`wait` 条件等待（`until_text` / `until_app`）和六步决策提示词。平台差异保留：Windows 用 `hold_and_click` 模拟键鼠同时操作，Android 用多指 `combo` 模拟「边跑边放技能」。
 
 ## 快速开始
 
@@ -87,7 +87,7 @@ cd android
 │  ├─ build.ps1
 │  ├─ README.md
 │  └─ 质量核查报告.md
-├─ android/                      # Android v1.6.1 完整源码与 Gradle 工程
+├─ android/                      # Android v1.7.0 完整源码与 Gradle 工程
 │  ├─ app/src/main/              # Kotlin / Compose / 无障碍服务 / AIDL
 │  ├─ app/src/test/              # JVM 单元测试
 │  ├─ gradle/wrapper/            # Gradle Wrapper 8.7
@@ -113,10 +113,16 @@ cd android
 
 完整说明与真机验收建议见 [windows/README.md](windows/README.md)。
 
-### Android v1.6.1（当前稳定版）
+### Android v1.7.0 · 判别逻辑与 Windows 对齐
 
-- 与 Windows 双端同步至 v1.6.1 的功能面：双模式、图片附件、图片名匹配、资源库、多套 API 与备注、扫描模型、无步数上限、失败自动切换、用量统计、精确点击反馈。
-- 后续将按 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md) 移植 Windows v1.7.0 的判别策略。
+- 新增 `core/DecisionPolicy.kt` 与 `DecisionLoopGuard`：点击自动校准（≤18 像素）、命中最小控件 / 80 像素内最近控件反馈、控件树 + 截图 SHA-256 联合界面指纹、重复无效动作第 2 次提醒 / 第 3 次阻止、A-B-A-B 两步循环提醒、按动作自适应最短停顿。
+- 观察层改为 BFS 广度优先 + 交互控件优先排序，控件模型增加 `enabled` 字段，禁用控件行尾标注 `[禁用]`；仍保留 90 条 / 900 visited / 深度 40 的 Android 预算。
+- `wait` 支持条件等待 `until_text` / `until_app`、`timeout_ms`（200~15000，默认 8000）与 `poll_ms`（100~1500，默认 250），出现即继续、超时给出换方法提示。
+- AgentEngine 闭环重写：每轮统一计算界面指纹，设备动作执行前校准与防重复拦截，执行后把校准说明 / 点击落点 / 失败原因回传模型；按动作自适应停顿（打开应用 ≥0.8 秒、打开网页 ≥0.9 秒、点击/滚动 ≥0.16~0.18 秒，用户设置值更高则取更高）。
+- 系统提示词重写为六步决策流程，并补充「坐标与点击精度」「思考、停顿与验证节奏」两节；保留 Android 多指 `combo`、`multi_tap` 与 15 秒限制说明。
+- 新增 `DecisionLogicV170Test` 16 个用例；全套 **23 个测试类 / 248 项通过 / 0 失败**；Lint 0 错误（1 个既有 `ObsoleteSdkInt` 警告）；debug/release APK 构建与签名校验通过（尚未真机验收）。
+
+完整说明与真机验收建议见 [android/README.md](android/README.md)。
 
 ## 安全与隐私
 

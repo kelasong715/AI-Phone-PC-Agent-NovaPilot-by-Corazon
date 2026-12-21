@@ -89,6 +89,11 @@ object DecisionParser {
         "browse" to "open_url",
         "wait" to "wait",
         "sleep" to "wait",
+        "wait_until" to "wait",
+        "wait_for" to "wait",
+        "wait_until_text" to "wait",
+        "等待直到" to "wait",
+        "等到" to "wait",
         "finish" to "finish",
         "done" to "finish",
         "complete" to "finish",
@@ -373,11 +378,42 @@ object DecisionParser {
             }
 
             "wait" -> {
-                val ms = args.long("ms", "milliseconds", "duration_ms", "time") ?: 800L
+                val untilText = args.string(
+                    "until_text", "until", "expect_text", "expect", "text", "until_text_contains"
+                )?.trim()?.takeIf { it.isNotEmpty() }
+                val untilApp = args.string(
+                    "until_app", "until_window", "until_title", "app", "window", "title"
+                )?.trim()?.takeIf { it.isNotEmpty() }
                 if (args.error != null) return fail(args.error!!)
-                ParseOutcome.ok(
-                    AgentDecision.Act(thought, AgentAction.Wait(ms.coerceIn(100L, 5000L)))
-                )
+
+                if (untilText != null || untilApp != null) {
+                    val timeoutRaw = args.long("timeout_ms", "timeout") ?: 8000L
+                    if (args.error != null) return fail(args.error!!)
+                    val pollRaw = args.long("poll_ms", "poll") ?: 250L
+                    if (args.error != null) return fail(args.error!!)
+                    val clippedText = untilText?.take(120)
+                    val clippedApp = untilApp?.take(120)
+                    val timeout = timeoutRaw.coerceIn(200L, 15000L)
+                    val poll = pollRaw.coerceIn(100L, 1500L)
+                    ParseOutcome.ok(
+                        AgentDecision.Act(
+                            thought,
+                            AgentAction.Wait(
+                                ms = timeout,
+                                untilText = clippedText,
+                                untilApp = clippedApp,
+                                timeoutMs = timeout,
+                                pollMs = poll
+                            )
+                        )
+                    )
+                } else {
+                    val ms = args.long("ms", "milliseconds", "duration_ms", "time") ?: 800L
+                    if (args.error != null) return fail(args.error!!)
+                    ParseOutcome.ok(
+                        AgentDecision.Act(thought, AgentAction.Wait(ms.coerceIn(100L, 15000L)))
+                    )
+                }
             }
 
             "think" -> {

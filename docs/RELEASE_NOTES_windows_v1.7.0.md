@@ -2,7 +2,7 @@
 
 > 作者：柯拉松（Corazon）  
 > 标签：`windows-v1.7.0`  
-> 说明：Android 当前稳定版仍为 v1.6.1（本仓库 Android 工程已附 v1.6.1 源码与测试）。
+> 说明：Windows v1.7.0 发布时 Android 稳定版为 v1.6.1；随后 Android v1.7.0 已同步同等判别核心（见 `docs/ANDROID_SYNC.md`）。
 
 ## 本版重点：决策逻辑重写
 
@@ -36,7 +36,7 @@ Windows v1.7.0 集中优化「如何观察、如何判断、如何点击、如�
 | 全新解压源码包构建 + 测试 | 0 警告 / 0 错误；63 项通过 / 0 失败 |
 | Release 发布 | `win-x64` 框架依赖发布，去 pdb 后 4 个文件 |
 | 全新解压应用冒烟 | `SMOKE_OK`，`version=1.7.0`，五视图加载正常 |
-| Android（附源码 v1.6.1） | `testDebugUnitTest --rerun-tasks` 通过：22 个测试类 / 232 项 / 0 失败 |
+| Android 同步后（v1.7.0） | 23 个测试类 / 248 项通过；Lint 0 错误；debug/release APK 构建通过（尚未真机验收） |
 
 > 未使用真实 API Key 做在线端到端测试；未真机验证多屏混合 DPI、真实游戏长任务。详见 `windows/质量核查报告.md`。
 
@@ -57,7 +57,7 @@ Windows v1.7.0 集中优化「如何观察、如何判断、如何点击、如�
 
 ## 已知限制
 
-- v1.7.0 判别优化仅落在 Windows；Android v1.6.1 待同步，清单见 `docs/ANDROID_SYNC.md`。
+- 后续 Android v1.7.0 已同步本版判别优化；平台差异（`hold_and_click` vs 多指 `combo`）与验收边界见 `docs/ANDROID_SYNC.md` 与 `android/README.md`。
 - 模型在线上的实际遵循程度依赖所用模型能力；建议用记事本输入、浏览器搜索、条件等待、按住方向键连点技能四类任务做真机验收。
 - 未做代码签名、自动更新和安装器。
 

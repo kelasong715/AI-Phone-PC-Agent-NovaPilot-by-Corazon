@@ -87,6 +87,7 @@ object ObservationFormatter {
             sb.append(' ').append(flags.joinToString(" "))
         }
         sb.append(" 中心(").append(el.bounds.centerX).append(',').append(el.bounds.centerY).append(')')
+        if (!el.enabled) sb.append(" [禁用]")
         return sb.toString()
     }
 

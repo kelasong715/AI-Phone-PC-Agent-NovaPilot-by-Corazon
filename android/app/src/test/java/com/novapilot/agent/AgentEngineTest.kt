@@ -212,7 +212,7 @@ class AgentEngineTest {
         assertEquals(3, listener.steps.size)
         assertTrue(listener.confirmations.isEmpty())
         // 550ms 准备 + 每次动作后的 600ms 间隔（共 3 次动作）
-        assertEquals(listOf(550L, 600L, 600L, 600L), sleeps)
+        assertEquals(listOf(550L, 800L, 600L, 600L), sleeps)
 
         val finalPrompt = lastUserPrompt(llm.calls[3])
         assertTrue(finalPrompt.contains("【用户任务】"))
@@ -302,10 +302,12 @@ class AgentEngineTest {
         val replies = listOf("bad", act("wait", """{"ms":100}"""), "bad2", finish("ok"))
         val llm = FakeLlm { index, _, _ -> replies[index] }
         val device = FakeDevice()
-        val result = engine(llm, device, mutableListOf()).run(RunParams("做点事", settings()), RecordingListener())
+        val listener = RecordingListener()
+        val result = engine(llm, device, mutableListOf()).run(RunParams("做点事", settings()), listener)
         assertTrue(result is RunResult.Finished)
         assertEquals(4, llm.calls.size)
-        assertEquals(1, device.executed.size)
+        assertEquals(0, device.executed.size)
+        assertEquals(1, listener.steps.size)
     }
 
     @Test
@@ -478,7 +480,8 @@ class AgentEngineTest {
 
         assertTrue(result is RunResult.Finished)
         assertEquals(2, listener.confirmations.size)
-        assertEquals(2, device.executed.size)
+        assertEquals(1, device.executed.size)
+        assertEquals(2, result.steps.size)
         assertTrue(result.steps.all { it.risky })
     }
 
@@ -533,7 +536,7 @@ class AgentEngineTest {
         assertTrue(result is RunResult.Failed)
         assertTrue((result as RunResult.Failed).message.contains("最大执行步数（5）"))
         assertEquals(5, llm.calls.size)
-        assertEquals(5, device.executed.size)
+        assertEquals(0, device.executed.size)
         assertEquals(5, listener.steps.size)
         assertEquals(listOf(1, 2, 3, 4, 5), listener.steps.map { it.index })
     }
@@ -554,7 +557,7 @@ class AgentEngineTest {
 
         assertTrue(result is RunResult.Finished)
         assertEquals("全部完成", (result as RunResult.Finished).message)
-        assertEquals(actionCount, device.executed.size)
+        assertEquals(0, device.executed.size)
         assertEquals(actionCount + 1, llm.calls.size)
         assertEquals(actionCount, listener.steps.size)
         assertEquals(65, listener.steps.last().index)
