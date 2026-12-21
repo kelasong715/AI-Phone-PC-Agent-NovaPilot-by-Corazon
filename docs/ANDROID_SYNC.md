@@ -7,9 +7,9 @@
 | 平台 | 仓库内版本 | 说明 |
 |---|---|---|
 | Windows | v1.7.0 | 63 项回归测试全部通过，Release 包启动冒烟通过；实时互动尚未同步 |
-| Android | **v1.8.5** | 已对齐 Windows v1.7.0 判别核心；实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；**v1.8.5 做全应用前端减法（功能不变），星轨悬浮球升级为星空质感（72dp，倾听呼吸+星轨慢转，思考 2s/3s/4s 快转），单击就地展开暂停/继续/停止小面板；新增豆包流式语音识别模型 2.0（接口预填、Key 存加密槽位、未配置自动回退离线）、按当前屏幕内容纠错（「一家」→「李嘉」）与 TTS 播报语音打断（AEC + 预卷 + 回声文本护栏）**；v1.8.3 内置离线中文（Vosk small-cn 0.22）仍为默认语音引擎；**29 个测试类 / 284 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收；豆包 Key 未提供未云端联调） |
+| Android | **v1.8.6** | 已对齐 Windows v1.7.0 判别核心；实时互动为「只走正常 OpenAI 兼容 API」+ 精简提示词/上下文压缩/55ms 控件树自适应轮询/短退避思考闭环；**v1.8.5 做全应用前端减法，星轨悬浮球升级为星空质感（72dp，倾听呼吸+星轨慢转，思考快转），单击就地展开暂停/继续/停止小面板；新增豆包流式语音/语音打断/屏幕纠错**；**v1.8.6 进一步清空对话模式与工作模式顶层欢迎区——去掉「生成个人观察报告」、记忆统计与推荐问题，以及「模型 API / 无障碍 / 后台守护」状态卡，中间全部留空**；默认语音仍为内置离线中文（Vosk）；**29 个测试类 / 284 项 JVM 单元测试全部通过、0 失败**；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过（尚未真机验收；豆包 Key 未提供未云端联调） |
 
-> 说明：Android v1.8.5 的 `versionCode` 为 17，`versionName` 为 1.8.5。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
+> 说明：Android v1.8.6 的 `versionCode` 为 18，`versionName` 为 1.8.6。本轮实际执行了 `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`（Windows 主机 JDK 17 + Android SDK 34，BUILD SUCCESSFUL）。实时互动为 Android 先行，Windows 后续版本同步。
 
 ## v1.7.0 判别能力对齐清单
 

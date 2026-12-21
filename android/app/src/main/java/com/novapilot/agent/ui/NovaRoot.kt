@@ -154,7 +154,6 @@ fun NovaRoot(controller: AppController, openLiveRequest: Int = 0) {
                         activeConversationId = activeConversationId,
                         taskState = taskState,
                         chatState = chatState,
-                        accessibilityConnected = accessibilityConnected,
                         inputText = inputText,
                         onInputChange = { inputText = it },
                         onOpenDrawer = { drawerOpen = true },

@@ -2,6 +2,24 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.6] — 2026-12-21
+
+### 调整 / 清空对话模式与工作模式顶层欢迎区
+
+- `ui/ChatScreen.kt`：
+  - **对话模式**无消息且未生成时不再渲染 `ChatWelcomeContent`（移除 StarLogo/标题、模型 API 未配置提示条、「生成个人观察报告」入口、记忆统计卡与推荐问题），改为纯空白区域；正在生成回复时仍显示 `ChatGeneratingPlaceholder`。
+  - **工作模式**无消息时不再渲染 `WelcomeContent`（移除 StarLogo/标题、「模型 API / 无障碍 / 后台守护」三行状态卡与推荐任务），改为纯空白区域；已有会话消息、`ActiveTaskStrip` 与 `InputBar` 保持不变。
+  - 删除不再使用的 `WelcomeContent`、`ChatWelcomeContent`、`Suggestion`/`SuggestionCard`、`welcomeSuggestions`/`chatSuggestions`、`ChatMemoryTile`、`ReadinessRow`/`ReadinessDivider`、`startUserReport()`、`memoryStats` 与 `accessibilityConnected` 参数；后端 `generateUserReport()` 与 `MemoryDigestBuilder` 保留。
+- `ui/NovaRoot.kt`：移除 `ChatScreen` 不再需要的 `accessibilityConnected` 实参。
+- `android/app/build.gradle.kts`：`versionCode 18` / `versionName 1.8.6`。
+- 文档同步更新 README、ANDROID_SYNC、android/README.md，并新增 `android/质量核查报告-v1.8.6.md`。
+
+### 测试与构建
+
+- `testDebugUnitTest lintDebug assembleDebug assembleRelease` 成功；**29 个测试类 / 284 项通过 / 0 失败 / 0 跳过**；Lint 0 错误 / 2 个说明性警告（`ObsoleteSdkInt`、`ChromeOsAbiSupport`）。
+- release APK `60,949,721` 字节 SHA-256 `a8f6579c67d6856c69adb7aac70d89ae5874b70f7e683436d5704c5322d9fc6d`；debug APK `67,683,425` 字节 SHA-256 `8fba23cc4dbd39fa30bba53dba420ff21e6b67296f858c28da3b8ff1b2361a9f`；v2 签名与 1.0.0～1.8.5 同一证书。
+- **未做真机界面验收**：开发环境没有安卓真机/模拟器，留空后的布局观感需在荣耀手机上确认；v1.8.5 的豆包语音/打断/屏幕纠错未真机验收与云端联调的限制仍适用。
+
 ## [Android v1.8.5] — 2026-12-21
 
 ### 新增 / 前端减法、星空星轨悬浮球控制面板、豆包流式语音、语音打断与屏幕纠错

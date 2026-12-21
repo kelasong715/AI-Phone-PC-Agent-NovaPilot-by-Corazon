@@ -122,8 +122,6 @@ import com.novapilot.agent.core.ChatMessage
 import com.novapilot.agent.core.ChatUiState
 import com.novapilot.agent.core.Conversation
 import com.novapilot.agent.core.ImageSupport
-import com.novapilot.agent.core.MemoryDigestBuilder
-import com.novapilot.agent.core.MemoryStats
 import com.novapilot.agent.core.MessageRole
 import com.novapilot.agent.core.MessageStatus
 import com.novapilot.agent.core.PendingConfirmation
@@ -157,7 +155,6 @@ fun ChatScreen(
     activeConversationId: String?,
     taskState: TaskUiState,
     chatState: ChatUiState,
-    accessibilityConnected: Boolean,
     inputText: String,
     onInputChange: (String) -> Unit,
     onOpenDrawer: () -> Unit,
@@ -177,8 +174,7 @@ fun ChatScreen(
     val chatGenerating = mode == AssistantMode.CHAT && chatState.generating
     val busyInMode = workActive || chatGenerating
     val activeProfile = settings.apiProfiles.getOrNull(settings.safeActiveSlot) ?: settings.activeProfile
-    val memoryStats = remember(conversations) { MemoryDigestBuilder.computeStats(conversations) }
-    val listState = rememberLazyListState()
+        val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val pendingImages = remember { mutableStateListOf<AttachmentRef>() }
     var assetMenuExpanded by remember { mutableStateOf(false) }
@@ -363,18 +359,7 @@ fun ChatScreen(
         }
     }
 
-    fun startUserReport() {
-        if (preparing || busyInMode) {
-            showSnackbar("当前有任务或回复正在生成，请稍候。")
-            return
-        }
-        when (val result = controller.generateUserReport()) {
-            StartResult.Started -> Unit
-            StartResult.Empty, StartResult.Busy -> showSnackbar("当前有任务或回复正在生成，请稍候。")
-            is StartResult.Blocked -> handleBlocked(result)
-        }
-    }
-
+    
     fun selectMode(target: AssistantMode) {
         if (target == mode) return
         if (!controller.switchAssistantMode(target)) {
@@ -428,13 +413,8 @@ fun ChatScreen(
         Box(Modifier.weight(1f)) {
             if (mode == AssistantMode.WORK) {
                 if (conversation == null || messages.isEmpty()) {
-                    WelcomeContent(
-                        settings = settings,
-                        accessibilityConnected = accessibilityConnected,
-                        onFillSuggestion = { handleInputChange(it) },
-                        onGoSettings = onGoSettings,
-                        onGoControlCenter = onGoControlCenter
-                    )
+                    // 工作模式顶层欢迎区已按要求清空：不再显示 API / 无障碍 / 后台守护等状态卡片
+                    Spacer(Modifier.fillMaxSize())
                 } else {
                     MessageList(
                         conversation = conversation,
@@ -458,14 +438,8 @@ fun ChatScreen(
                     if (chatState.generating) {
                         ChatGeneratingPlaceholder(chatState.statusText.ifBlank { "正在思考…" })
                     } else {
-                        ChatWelcomeContent(
-                            settings = settings,
-                            stats = memoryStats,
-                            busy = preparing || busyInMode,
-                            onFillSuggestion = { handleInputChange(it) },
-                            onGenerateReport = { startUserReport() },
-                            onGoSettings = onGoSettings
-                        )
+                        // 对话模式顶层欢迎区已按要求清空：不再显示个人观察报告、记忆统计与推荐问题
+                        Spacer(Modifier.fillMaxSize())
                     }
                 } else {
                     MessageList(
@@ -831,324 +805,6 @@ private fun ChatTopBar(
                 tint = if (taskActive) NovaColors.TextMuted.copy(alpha = 0.4f) else NovaColors.TextPrimary
             )
         }
-    }
-}
-
-private data class Suggestion(
-    val icon: ImageVector,
-    val title: String,
-    val subtitle: String
-)
-
-private val welcomeSuggestions = listOf(
-    Suggestion(
-        icon = Icons.Rounded.Calculate,
-        title = "打开计算器，算一下 128 × 64 并告诉我结果",
-        subtitle = "启动应用 · 点击输入 · 读取结果"
-    ),
-    Suggestion(
-        icon = Icons.Rounded.Language,
-        title = "打开浏览器搜索「常州天气」，告诉我结果",
-        subtitle = "多步导航 · 文字输入 · 信息提取"
-    ),
-    Suggestion(
-        icon = Icons.Rounded.Settings,
-        title = "打开设置，看看当前 Wi-Fi 连接的是哪个网络",
-        subtitle = "系统设置 · 页面识别"
-    ),
-    Suggestion(
-        icon = Icons.Rounded.ChatBubble,
-        title = "打开微信，给文件传输助手发一句「测试」",
-        subtitle = "敏感操作会先征求你的确认"
-    )
-)
-
-@Composable
-private fun WelcomeContent(
-    settings: AppSettings,
-    accessibilityConnected: Boolean,
-    onFillSuggestion: (String) -> Unit,
-    onGoSettings: () -> Unit,
-    onGoControlCenter: () -> Unit
-) {
-    val apiReady = settings.isConfigured && UrlNormalizer.validate(settings.baseUrl) == null
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 14.dp, bottom = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        StarLogo(56.dp)
-        Spacer(Modifier.height(8.dp))
-        GradientTitle("星控 Nova", fontSize = 24)
-        Spacer(Modifier.height(14.dp))
-
-        NovaCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-            ReadinessRow(
-                icon = Icons.Rounded.Key,
-                title = "模型 API",
-                detail = if (apiReady) {
-                    "${settings.activeProfile.displayName(settings.safeActiveSlot)} · ${settings.model}"
-                } else {
-                    "未配置"
-                },
-                ready = apiReady,
-                actionText = if (apiReady) "查看" else "去设置",
-                onClick = onGoSettings
-            )
-            ReadinessDivider()
-            ReadinessRow(
-                icon = Icons.Rounded.AccessibilityNew,
-                title = "无障碍",
-                detail = if (accessibilityConnected) "已开启" else "未开启",
-                ready = accessibilityConnected,
-                actionText = if (accessibilityConnected) "已开启" else "去开启",
-                onClick = onGoControlCenter
-            )
-            ReadinessDivider()
-            ReadinessRow(
-                icon = Icons.Rounded.Bolt,
-                title = "后台守护",
-                detail = if (settings.guardianEnabled) "已开启" else "未开启",
-                ready = settings.guardianEnabled,
-                actionText = if (settings.guardianEnabled) "已开启" else "去开启",
-                onClick = onGoControlCenter
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-        welcomeSuggestions.forEach { suggestion ->
-            SuggestionCard(
-                suggestion = suggestion,
-                onClick = { onFillSuggestion(suggestion.title) }
-            )
-            Spacer(Modifier.height(7.dp))
-        }
-    }
-}
-
-private val chatSuggestions = listOf(
-    Suggestion(
-        icon = Icons.Rounded.AutoAwesome,
-        title = "根据你记得的事情，说说我是个怎样的人",
-        subtitle = "结合历史对话与手机操控记录"
-    ),
-    Suggestion(
-        icon = Icons.AutoMirrored.Rounded.Article,
-        title = "我最近都在忙什么？帮我梳理一下",
-        subtitle = "从近期话题和工作任务里找线索"
-    ),
-    Suggestion(
-        icon = Icons.Rounded.ChatBubbleOutline,
-        title = "复盘一下最近的工作，给我一些改进建议",
-        subtitle = "针对任务过程与结果给反馈"
-    ),
-    Suggestion(
-        icon = Icons.Rounded.Bookmarks,
-        title = "你觉得我用手机的习惯怎么样？",
-        subtitle = "基于操控记录给出观察"
-    )
-)
-
-@Composable
-private fun ChatWelcomeContent(
-    settings: AppSettings,
-    stats: MemoryStats,
-    busy: Boolean,
-    onFillSuggestion: (String) -> Unit,
-    onGenerateReport: () -> Unit,
-    onGoSettings: () -> Unit
-) {
-    val apiReady = settings.isConfigured && UrlNormalizer.validate(settings.baseUrl) == null
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 14.dp, bottom = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        StarLogo(52.dp)
-        Spacer(Modifier.height(8.dp))
-        GradientTitle("和星控聊聊", fontSize = 24)
-        Spacer(Modifier.height(14.dp))
-
-        if (!apiReady) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(NovaColors.Warning.copy(alpha = 0.10f))
-                    .clickable(onClick = onGoSettings)
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Key, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = "模型 API 未配置",
-                    color = NovaColors.Warning,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("去设置", color = NovaColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        NovaCard(contentPadding = PaddingValues(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "记忆",
-                    color = NovaColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = if (stats.hasAnyRecord) "可总结" else "暂无记录",
-                    color = if (stats.hasAnyRecord) NovaColors.Success else NovaColors.TextMuted,
-                    fontSize = 10.5.sp
-                )
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = if (stats.hasAnyRecord) "已记住 ${stats.compact()}" else "聊几句或做次任务，就会开始积累",
-                color = NovaColors.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ChatMemoryTile(stats.chatConversations.toString(), "段对话", NovaColors.Cyan, Modifier.weight(1f))
-                ChatMemoryTile(stats.workTasks.toString(), "次操控", NovaColors.Violet, Modifier.weight(1f))
-                ChatMemoryTile(stats.workSteps.toString(), "个观察", NovaColors.Pink, Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(11.dp))
-            GradientButton(
-                text = if (busy) "请稍候…" else "生成个人观察报告",
-                icon = Icons.AutoMirrored.Rounded.Article,
-                onClick = onGenerateReport,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                height = 42.dp
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-        chatSuggestions.forEach { suggestion ->
-            SuggestionCard(
-                suggestion = suggestion,
-                onClick = { onFillSuggestion(suggestion.title) }
-            )
-            Spacer(Modifier.height(7.dp))
-        }
-    }
-}
-
-@Composable
-private fun ChatMemoryTile(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = value,
-            color = color,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            color = NovaColors.TextMuted,
-            fontSize = 10.sp,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun ReadinessRow(
-    icon: ImageVector,
-    title: String,
-    detail: String,
-    ready: Boolean,
-    actionText: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 7.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (ready) NovaColors.Success else NovaColors.Warning,
-            modifier = Modifier.size(17.dp)
-        )
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = NovaColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-            Text(detail, color = NovaColors.TextMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = actionText,
-            color = if (ready) NovaColors.TextMuted else NovaColors.Cyan,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun ReadinessDivider() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(Color(0x12FFFFFF))
-    )
-}
-
-@Composable
-private fun SuggestionCard(suggestion: Suggestion, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0x0FFFFFFF))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(suggestion.icon, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = suggestion.title,
-            color = NovaColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Normal,
-            lineHeight = 18.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.width(6.dp))
-        Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = NovaColors.TextMuted, modifier = Modifier.size(14.dp))
     }
 }
 

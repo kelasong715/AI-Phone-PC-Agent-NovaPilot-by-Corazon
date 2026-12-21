@@ -18,7 +18,7 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 
 > 名称说明：应用界面与旧文档里的「星控 Nova」是同一项目；仓库名、发布页与搜索结果统一使用「AI 手机 / 电脑操控助手（NovaPilot）｜柯拉松（Corazon）制作」。
 >
-> 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写并与 Android 对齐；**Android v1.8.5** 做全应用前端减法（去掉多余栏目条与大段解释、功能全部保留），并把「实时互动」悬浮球升级为**星空质感的中心星体 + 三条椭圆星轨小球（72dp，左上角）**：**倾听/接收语音时整球呼吸放大缩小且星轨慢速转动，思考/干活时三条星轨以 2s / 3s / 4s 周期快速相对旋转**，播报略快；单击小球不再跳回 App，而是就地展开「暂停/继续」与「停止」小面板。语音新增**豆包流式语音识别模型 2.0**（火山引擎 WebSocket，接口与模型已预填，API Key 由用户在设置页填写，未配置或鉴权失败自动回退内置离线中文 Vosk）；新增**按当前屏幕内容纠正同音误识别**（如微信联系人「李嘉」被听成「一家」）与 **TTS 播报中用户开口即打断、带约 0.5 秒预卷继续收音**。实时互动仍只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 29 个测试类 / 284 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验（尚未真机验收，豆包 Key 尚未提供未做云端联调）。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
+> 当前仓库状态：**Windows v1.7.0** 已完成决策逻辑重写并与 Android 对齐；**Android v1.8.6** 进一步清空对话/工作模式顶层欢迎区（不再显示「生成个人观察报告」、记忆统计、推荐问题，也不再显示「模型 API / 无障碍 / 后台守护」状态卡，中间全部留空）；v1.8.5 做全应用前端减法（去掉多余栏目条与大段解释、功能全部保留），并把「实时互动」悬浮球升级为**星空质感的中心星体 + 三条椭圆星轨小球（72dp，左上角）**：**倾听/接收语音时整球呼吸放大缩小且星轨慢速转动，思考/干活时三条星轨以 2s / 3s / 4s 周期快速相对旋转**，播报略快；单击小球不再跳回 App，而是就地展开「暂停/继续」与「停止」小面板。语音新增**豆包流式语音识别模型 2.0**（火山引擎 WebSocket，接口与模型已预填，API Key 由用户在设置页填写，未配置或鉴权失败自动回退内置离线中文 Vosk）；新增**按当前屏幕内容纠正同音误识别**（如微信联系人「李嘉」被听成「一家」）与 **TTS 播报中用户开口即打断、带约 0.5 秒预卷继续收音**。实时互动仍只走正常 OpenAI 兼容 API，无需 Realtime Key。Windows 63 项自动化测试与启动冒烟通过；Android 29 个测试类 / 284 项 JVM 单元测试全部通过，debug/release APK 已构建并通过版本与签名校验（尚未真机验收，豆包 Key 尚未提供未做云端联调）。通用判别规范见 [docs/DECISION_LOGIC.md](docs/DECISION_LOGIC.md)，双端同步状态见 [docs/ANDROID_SYNC.md](docs/ANDROID_SYNC.md)。
 
 ## 功能亮点
 
@@ -39,9 +39,11 @@ NovaPilot 会把自然语言任务拆成「观察屏幕 → 理解控件 → 点
 | 平台 | 最新版本 | 技术栈 | 状态 |
 |---|---|---|---|
 | Windows 10/11 x64 | **v1.7.0** | .NET 8 / WPF | 63 项测试通过，Release 冒烟通过；[说明](windows/README.md) · [核查报告](windows/质量核查报告.md) |
-| Android 8.0+（API 26+） | **v1.8.5** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection + OkHttp（仅豆包语音）/ Vosk 离线语音 / 豆包流式语音 | 29 个测试类 / 284 项 JVM 单元测试通过；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
+| Android 8.0+（API 26+） | **v1.8.6** | Kotlin / Jetpack Compose / 无障碍服务 / 系统 HttpURLConnection + OkHttp（仅豆包语音）/ Vosk 离线语音 / 豆包流式语音 | 29 个测试类 / 284 项 JVM 单元测试通过；Lint 0 错误（2 个说明性警告）；debug/release APK 构建与签名校验通过；[说明](android/README.md) |
 
-Android v1.8.5 聚焦「前端减法 + 星空星轨悬浮球 + 语音升级 + 随时打断」：- **全应用前端减法（功能不变）**：全局卡片、状态胶囊、底部导航扁平化；设置页各分区移除副标题长说明，实时设置卡重写为极简卡片（只留三个语音引擎 Compact 选项、选中豆包时的 API Key 输入与预填地址提示）；聊天欢迎页、实时页、操控中心、资源库只保留核心信息与操作。
+Android v1.8.5 聚焦「前端减法 + 星空星轨悬浮球 + 语音升级 + 随时打断」。
+
+- **全应用前端减法（功能不变）**：全局卡片、状态胶囊、底部导航扁平化；设置页各分区移除副标题长说明，实时设置卡重写为极简卡片（只留三个语音引擎 Compact 选项、选中豆包时的 API Key 输入与预填地址提示）；聊天欢迎页、实时页、操控中心、资源库只保留核心信息与操作。
 - **星轨悬浮球升级为星空质感**：72dp 悬浮球（左上角 x=4dp / y=30dp）加入星尘背景、十字星芒、日冕、多层径向渐变中心星体与高光，三条椭圆星轨带彗尾 SweepGradient 亮弧、轨道星尘、卫星拖尾与星芒，前半圈压在星体前方形成环绕立体层次；不再是 2D 贴图观感。主界面大球 `LiveOrb` 同步升级。
 - **动效语义调整**：倾听/接收语音时整球呼吸放大缩小，**同时三条星轨慢速转动**（12s / 16s / 20s，正反交替）；思考/干活时三条星轨以 2s / 3s / 4s 快速相对旋转；播报略快（9s / 12s / 15s）。`StarOrbitV184Test` / `LiveVoiceV182Test` 已同步更新。
 - **点击悬浮球就地展开控制面板**：单击不再跳回 App，而是在悬浮球下方展开 108×88dp 深色玻璃小面板——第一行「暂停 / 继续」（暂停后变为继续）、第二行「停止」，8～14 秒无操作自动收起；无障碍服务回调改为 `onTogglePause / onStopLive`。
@@ -64,7 +66,7 @@ Android v1.7.0 已同步 Windows v1.7.0 的判别核心：BFS + 交互优先的�
 
 1. 在仓库的 [Releases](https://github.com/kelasong715/AI-Phone-PC-Agent-NovaPilot-by-Corazon/releases) 页面下载 Windows 压缩包 `NovaPilot-Windows-1.7.0-win-x64.zip`；校验值见 `SHA256SUMS.txt`。
 2. Windows 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64，框架依赖发布，未内置运行时）。
-3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.5 APK（`NovaPilot-v1.8.5-release.apk`），安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。实时互动开始后左上角只有一颗 72dp 星空星轨悬浮球（可拖动、单击就地展开暂停/继续/停止小面板，不再跳回 App）；语音默认使用内置离线中文，首次开麦会解压约 68MB 模型（约 3～8 秒），无需系统语音服务；也可在设置里填豆包 API Key 切换「豆包流式识别（高精度）」或切回「系统语音（兼容）」。
+3. 解压后运行 `NovaPilot.exe`（应用内暂沿用「星控 Nova」显示名）；安卓端在 Releases 下载最新 Android v1.8.6 APK（`NovaPilot-v1.8.6-release.apk`），安装后开启无障碍服务、麦克风与悬浮窗权限（实时互动需要麦克风；在「设置 → 实时互动」为当前接口打开视觉即可，不需要另填 Realtime Key）。实时互动开始后左上角只有一颗 72dp 星空星轨悬浮球（可拖动、单击就地展开暂停/继续/停止小面板，不再跳回 App）；语音默认使用内置离线中文，首次开麦会解压约 68MB 模型（约 3～8 秒），无需系统语音服务；也可在设置里填豆包 API Key 切换「豆包流式识别（高精度）」或切回「系统语音（兼容）」。
 4. 进入「设置」，API 默认使用 **DeepSeek 官方接口** `https://api.deepseek.com/v1`；填入你自己的 API Key，点击「测试连接」或「扫描模型」选择模型，保存即可。
 
 ### 从源码构建
@@ -103,7 +105,7 @@ cd android
 │  ├─ build.ps1
 │  ├─ README.md
 │  └─ 质量核查报告.md
-├─ android/                      # Android v1.8.5 完整源码与 Gradle 工程
+├─ android/                      # Android v1.8.6 完整源码与 Gradle 工程
 │  ├─ app/src/main/              # Kotlin / Compose / 无障碍服务 / AIDL
 │  ├─ app/src/test/              # JVM 单元测试
 │  ├─ gradle/wrapper/            # Gradle Wrapper 8.7
@@ -118,6 +120,12 @@ cd android
 ```
 
 ## 版本亮点
+
+### Android v1.8.6 · 清空对话/工作模式顶层欢迎区
+
+- 按要求移除模式切换栏下方的复杂内容：**对话模式**不再显示「生成个人观察报告」、记忆统计卡与推荐问题，无消息时中间区域全部留空（生成回复时仍显示思考占位）；**工作模式**不再显示「模型 API / 无障碍 / 后台守护」状态卡片与推荐任务，无消息时中间区域全部留空。
+- 删除 `WelcomeContent`/`ChatWelcomeContent`/`SuggestionCard`/`ReadinessRow`/`startUserReport` 等不再使用的前端代码；已有会话消息、运行中任务条、底部输入栏、设置页与操控中心的配置入口全部保留。
+- `versionCode 18` / `versionName 1.8.6`；**29 个测试类 / 284 项 JVM 单元测试通过**；Lint 0 错误（2 个说明性警告）；release APK `60,949,721` 字节 SHA-256 `a8f6579c67d6856c69adb7aac70d89ae5874b70f7e683436d5704c5322d9fc6d`，debug APK `67,683,425` 字节 SHA-256 `8fba23cc4dbd39fa30bba53dba420ff21e6b67296f858c28da3b8ff1b2361a9f`；v2 签名与历史版本相同，可直接覆盖升级。**未做真机界面验收**。
 
 ### Android v1.8.5 · 前端减法 + 星空星轨悬浮球 + 豆包流式语音 / 语音打断 / 屏幕纠错
 
@@ -207,6 +215,7 @@ cd android
 - [x] 发布 Android v1.8.3：内置离线中文语音（Vosk）+ 语音引擎可选 APK 与源码包
 - [x] 发布 Android v1.8.4：星轨悬浮球 UI（倾听呼吸 / 思考星轨旋转）APK 与源码包
 - [x] 发布 Android v1.8.5：前端减法 + 星空星轨悬浮球控制面板 + 豆包流式语音/语音打断/屏幕纠错 APK 与源码包
+- [x] 发布 Android v1.8.6：清空对话/工作模式顶层欢迎区（去掉个人观察报告与 API/无障碍/后台守护卡片）APK 与源码包
 
 ## 作者与许可证
 

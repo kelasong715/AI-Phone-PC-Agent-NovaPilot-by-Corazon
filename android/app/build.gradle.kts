@@ -11,8 +11,8 @@ android {
         applicationId = "com.novapilot.agent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "1.8.5"
+        versionCode = 18
+        versionName = "1.8.6"
         resourceConfigurations += listOf("zh", "en")
         ndk {
             // 只保留手机主流 ABI，避免 Vosk/JNA 打进 x86 模拟器库把 APK 撑大

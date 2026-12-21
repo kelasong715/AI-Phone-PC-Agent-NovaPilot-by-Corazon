@@ -9,7 +9,7 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 - 应用内显示名 / 旧称：星控 Nova
 - 工程名：NovaPilot
 - 包名：`com.novapilot.agent`（debug 版为 `com.novapilot.agent.debug`，可与正式版共存）
-- 版本：1.8.5（versionCode 17）
+- 版本：1.8.6（versionCode 18）
 - 最低系统：Android 8.0（API 26）
 - 目标系统：Android 14（API 34）
 - 技术栈：Kotlin + Jetpack Compose（Material 3）+ Android AccessibilityService + 前台服务 / JobScheduler；所有模型请求（含实时互动）统一走系统 `HttpURLConnection` 的 OpenAI 兼容 HTTP API，已移除 Realtime WebSocket 客户端，JSON 使用 `org.json`，无 Room、无第三方统计 SDK；OkHttp 4.12.0 仅用于 v1.8.5 新增的豆包流式语音识别 WebSocket；实时语音默认使用内置离线中文 `Vosk`（`vosk-android:0.3.75` + `vosk-model-small-cn-0.22`，Apache-2.0），可在设置切到火山引擎「豆包流式语音识别模型 2.0」（需填 API Key，接口/模型已预填）或系统 `SpeechRecognizer`；播报使用 `TextToSpeech`
@@ -19,22 +19,22 @@ AI 手机操控助手（NovaPilot，应用内旧称「星控 Nova」，作者：
 
 ## 一、交付物清单
 
-- `NovaPilot-v1.8.5-release.apk`：推荐安装的正式版 APK（已通过 APK v2 签名校验，与 1.0.0～1.8.4 使用同一证书，可直接覆盖升级）
-- `NovaPilot-v1.8.5-debug.apk`：调试版 APK（包名带 `.debug` 后缀，便于和正式版同时安装排查问题）
-- `NovaPilot-1.8.5-source.zip`：完整可重新构建的 Android 工程源码（含 Gradle Wrapper、单元测试、本说明）
+- `NovaPilot-v1.8.6-release.apk`：推荐安装的正式版 APK（已通过 APK v2 签名校验，与 1.0.0～1.8.5 使用同一证书，可直接覆盖升级）
+- `NovaPilot-v1.8.6-debug.apk`：调试版 APK（包名带 `.debug` 后缀，便于和正式版同时安装排查问题）
+- `NovaPilot-1.8.6-source.zip`：完整可重新构建的 Android 工程源码（含 Gradle Wrapper、单元测试、本说明）
 - `README.md`：本使用说明
-- `质量核查报告-v1.8.5.md`：编译、单元测试、Lint 与多轮代码审查记录
+- `质量核查报告-v1.8.6.md`：编译、单元测试、Lint 与多轮代码审查记录
 
 ---
 
 ## 二、安装步骤（新手照做即可）
 
-1. 把 `NovaPilot-v1.8.5-release.apk` 发送到安卓手机（微信文件传输助手、数据线、网盘均可）。
+1. 把 `NovaPilot-v1.8.6-release.apk` 发送到安卓手机（微信文件传输助手、数据线、网盘均可）。
 2. 在手机上点开 APK。如果系统提示「禁止安装未知来源应用」，按提示进入设置，允许当前文件管理器或浏览器安装未知应用。
 3. 部分品牌（华为/荣耀/小米/OPPO/vivo 等）会弹出「外部来源应用安全检测」或要求登录账号验证，选择「继续安装 / 仍然安装」即可。
 4. 安装完成后桌面会出现「星控 Nova」图标（深蓝底、渐变星环图标）。
-5. 如果以前装过其他签名的同包名版本导致安装失败，请先在系统里卸载旧版，再重新安装本 APK。1.0.0～1.8.4 可直接覆盖升级到 1.8.5（签名相同），升级后旧设置、多套接口配置与历史会话原样保留；旧版遗留的 Realtime 路线仍会自动归一为正常 API，不需要重新配置原有接口。
-6. 也可以用 adb 安装：`adb install -r NovaPilot-v1.8.5-release.apk`。
+5. 如果以前装过其他签名的同包名版本导致安装失败，请先在系统里卸载旧版，再重新安装本 APK。1.0.0～1.8.5 可直接覆盖升级到 1.8.6（签名相同），升级后旧设置、多套接口配置与历史会话原样保留；旧版遗留的 Realtime 路线仍会自动归一为正常 API，不需要重新配置原有接口。
+6. 也可以用 adb 安装：`adb install -r NovaPilot-v1.8.6-release.apk`。
 
 > 建议日常使用 release 版；如果需要看调试日志或和正式版同时安装，再用 debug 版。两个包使用同一调试证书，正常不会互相覆盖。
 
@@ -463,6 +463,13 @@ Set-Location 'E:\projects\NovaPilot'
 ---
 
 ## 十、更新记录
+
+### v1.8.6（相对 v1.8.5：清空对话/工作模式顶层欢迎区）
+
+- **对话模式留空**：无消息且未生成时不再显示 StarLogo/标题、模型 API 未配置提示、「生成个人观察报告」入口、记忆统计卡与推荐问题，中间区域为空白；正在生成时仍显示思考占位。
+- **工作模式留空**：无消息时不再显示 StarLogo/标题、「模型 API / 无障碍 / 后台守护」状态卡片与推荐任务，中间区域为空白；已有会话消息、运行中任务条与底部输入栏不变。
+- **代码清理**：删除 `WelcomeContent`、`ChatWelcomeContent`、`SuggestionCard`、`ReadinessRow`、`startUserReport()` 等无用前端代码；后端个人观察报告能力与设置页/操控中心的配置入口保留。
+- **构建**：`versionCode 18` / `versionName 1.8.6`；29 个测试类 / 284 项通过；Lint 0 错误 / 2 个说明性警告；release APK `60,949,721` 字节 SHA-256 `a8f6579c67d6856c69adb7aac70d89ae5874b70f7e683436d5704c5322d9fc6d`，debug APK `67,683,425` 字节 SHA-256 `8fba23cc4dbd39fa30bba53dba420ff21e6b67296f858c28da3b8ff1b2361a9f`。**未做真机界面验收。**
 
 ### v1.8.5（相对 v1.8.4：前端减法 + 星空星轨悬浮球控制面板 + 豆包流式语音 / 语音打断 / 屏幕纠错）
 
