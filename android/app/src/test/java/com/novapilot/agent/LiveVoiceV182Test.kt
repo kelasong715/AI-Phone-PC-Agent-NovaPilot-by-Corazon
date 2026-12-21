@@ -17,9 +17,9 @@ class LiveVoiceV182Test {
     // ---------- Skydive 云朵动效参数 ----------
 
     @Test
-    fun listeningBreathesWithoutRotating() {
-        assertFalse(LiveOrbMotion.rotates(LiveVisualMode.LISTENING))
-        assertEquals(0, LiveOrbMotion.rotationPeriodMs(LiveVisualMode.LISTENING))
+    fun listeningBreathesAndSlowlyRotates() {
+        assertTrue(LiveOrbMotion.rotates(LiveVisualMode.LISTENING))
+        assertTrue(LiveOrbMotion.rotationPeriodMs(LiveVisualMode.LISTENING) > 0)
         assertEquals(
             LiveOrbMotion.LISTENING_BREATH_PERIOD_MS,
             LiveOrbMotion.breathPeriodMs(LiveVisualMode.LISTENING, speaking = false)
@@ -28,7 +28,7 @@ class LiveVoiceV182Test {
         val high = LiveOrbMotion.scaleFor(LiveVisualMode.LISTENING, breath = 1f, speaking = false)
         assertEquals(LiveOrbMotion.LISTENING_MIN_SCALE, low, 0.0001f)
         assertEquals(LiveOrbMotion.LISTENING_MAX_SCALE, high, 0.0001f)
-        assertTrue("倾听必须是微放大/微缩小，不能大起大落", high - low in 0.05f..0.09f)
+        assertTrue("倾听必须是呼吸式放大缩小，幅度一眼可见但不大起大落", high - low in 0.10f..0.12f)
         // 播报时呼吸更快、幅度略大
         assertEquals(
             LiveOrbMotion.SPEAKING_BREATH_PERIOD_MS,

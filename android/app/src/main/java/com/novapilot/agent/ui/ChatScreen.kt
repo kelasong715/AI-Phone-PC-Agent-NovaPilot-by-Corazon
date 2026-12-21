@@ -571,66 +571,52 @@ private fun ModeSwitchBar(
     chatGenerating: Boolean,
     onSelect: (AssistantMode) -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .clip(shape)
-            .background(Color(0xC20C1528))
-            .border(1.dp, Color(0x2B5FE8FF), shape)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AssistantMode.entries.forEach { item ->
             val selected = item == mode
             val isChat = item == AssistantMode.CHAT
-            val activeBrush = if (isChat) {
-                Brush.horizontalGradient(listOf(NovaColors.Cyan, Color(0xFF8FA7FF)))
-            } else {
-                Brush.horizontalGradient(listOf(NovaColors.Violet, NovaColors.Pink))
-            }
-            val segShape = RoundedCornerShape(14.dp)
-            Row(
+            val accent = if (isChat) NovaColors.Cyan else NovaColors.Violet
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp)
-                    .clip(segShape)
-                    .background(if (selected) activeBrush else SolidColor(Color.Transparent))
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(role = Role.Tab) { onSelect(item) }
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.Start
             ) {
-                Icon(
-                    imageVector = if (isChat) Icons.Rounded.ChatBubble else Icons.Rounded.TouchApp,
-                    contentDescription = null,
-                    tint = if (selected) NovaColors.OnGradient else NovaColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(7.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = item.label,
-                            color = if (selected) NovaColors.OnGradient else NovaColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        if ((isChat && chatGenerating) || (!isChat && workActive)) {
-                            Spacer(Modifier.width(5.dp))
-                            PulsingDot(color = if (selected) Color(0xFF071022) else NovaColors.Cyan, size = 5.dp)
-                        }
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isChat) Icons.Rounded.ChatBubble else Icons.Rounded.TouchApp,
+                        contentDescription = null,
+                        tint = if (selected) accent else NovaColors.TextMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (isChat) "聊天 · 复盘 · 不操控手机" else "操控手机 · 记录过程",
-                        color = if (selected) NovaColors.OnGradient.copy(alpha = 0.72f) else NovaColors.TextMuted,
-                        fontSize = 9.5.sp,
+                        text = item.label,
+                        color = if (selected) NovaColors.TextPrimary else NovaColors.TextMuted,
+                        fontSize = 13.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1
                     )
+                    if ((isChat && chatGenerating) || (!isChat && workActive)) {
+                        Spacer(Modifier.width(5.dp))
+                        PulsingDot(accent, 5.dp)
+                    }
                 }
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier
+                        .width(if (selected) 24.dp else 0.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(accent)
+                )
             }
         }
     }
@@ -694,46 +680,41 @@ private fun ChatTopBar(
         IconButton(onClick = onOpenDrawer) {
             Icon(Icons.Rounded.Menu, contentDescription = "打开历史对话", tint = NovaColors.TextPrimary)
         }
-        StarLogo(30.dp)
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            GradientTitle("NovaPilot", fontSize = 19)
-            Text(
-                text = title ?: if (mode == AssistantMode.CHAT) "对话与复盘 · 记得聊过的事和操控记录" else "AI 手机操控助手",
-                color = NovaColors.TextMuted,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        StarLogo(26.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = title ?: "NovaPilot",
+            color = NovaColors.TextPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         val slotColor = if (activeIndex % 2 == 0) NovaColors.Cyan else NovaColors.Violet
-        val slotShape = RoundedCornerShape(11.dp)
         Box {
             Row(
                 modifier = Modifier
-                    .clip(slotShape)
-                    .background(slotColor.copy(alpha = if (taskActive) 0.06f else 0.14f))
-                    .border(1.dp, slotColor.copy(alpha = if (taskActive) 0.2f else 0.5f), slotShape)
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable { if (taskActive) onTaskBlocked() else menuExpanded = true }
-                    .padding(horizontal = 7.dp, vertical = 5.dp)
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
                     .semantics { contentDescription = "切换或管理接口，当前 $activeLabel" },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = activeLabel,
                     color = if (taskActive) NovaColors.TextMuted else slotColor,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 84.dp)
                 )
-                Spacer(Modifier.width(2.dp))
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
                     tint = if (taskActive) NovaColors.TextMuted else slotColor,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
             DropdownMenu(
@@ -891,84 +872,38 @@ private fun WelcomeContent(
     onGoControlCenter: () -> Unit
 ) {
     val apiReady = settings.isConfigured && UrlNormalizer.validate(settings.baseUrl) == null
-    val allReady = apiReady && accessibilityConnected && settings.guardianEnabled
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 6.dp, bottom = 14.dp),
+            .padding(top = 14.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(modifier = Modifier.size(108.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(104.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                NovaColors.Cyan.copy(alpha = 0.20f),
-                                NovaColors.Violet.copy(alpha = 0.12f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            StarLogo(80.dp)
-        }
+        StarLogo(56.dp)
         Spacer(Modifier.height(8.dp))
-        GradientTitle("星控 Nova", fontSize = 31)
-        Spacer(Modifier.height(5.dp))
-        Text(
-            text = "把一句话交给它，手机自己动起来",
-            color = NovaColors.TextSecondary,
-            fontSize = 13.5.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            CapabilityChip(Icons.Rounded.AccessibilityNew, "无障碍读屏")
-            CapabilityChip(Icons.Rounded.NorthEast, "自动点击输入")
-            CapabilityChip(Icons.Rounded.Shield, "敏感确认")
-        }
-        Spacer(Modifier.height(16.dp))
+        GradientTitle("星控 Nova", fontSize = 24)
+        Spacer(Modifier.height(14.dp))
 
-        NovaCard(contentPadding = PaddingValues(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "准备就绪度",
-                    color = NovaColors.TextPrimary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                StatusPill(
-                    text = if (allReady) "一切就绪" else "还需设置",
-                    color = if (allReady) NovaColors.Success else NovaColors.Warning
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+        NovaCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
             ReadinessRow(
                 icon = Icons.Rounded.Key,
                 title = "模型 API",
                 detail = if (apiReady) {
-                    "${settings.activeProfile.displayName(settings.safeActiveSlot)} · ${ProviderPresets.byId(settings.providerId).name} · ${settings.model}"
-                } else if (settings.apiKey.isBlank()) {
-                    "「${settings.activeProfile.displayName(settings.safeActiveSlot)}」尚未填写 API Key，点击去配置"
+                    "${settings.activeProfile.displayName(settings.safeActiveSlot)} · ${settings.model}"
                 } else {
-                    "接口地址或模型名称需要检查"
+                    "未配置"
                 },
                 ready = apiReady,
-                actionText = if (apiReady) "去查看" else "去设置",
+                actionText = if (apiReady) "查看" else "去设置",
                 onClick = onGoSettings
             )
             ReadinessDivider()
             ReadinessRow(
                 icon = Icons.Rounded.AccessibilityNew,
-                title = "无障碍服务",
-                detail = if (accessibilityConnected) "已连接，可读取屏幕并执行手势" else "未开启，任务无法操控手机",
+                title = "无障碍",
+                detail = if (accessibilityConnected) "已开启" else "未开启",
                 ready = accessibilityConnected,
                 actionText = if (accessibilityConnected) "已开启" else "去开启",
                 onClick = onGoControlCenter
@@ -977,7 +912,7 @@ private fun WelcomeContent(
             ReadinessRow(
                 icon = Icons.Rounded.Bolt,
                 title = "后台守护",
-                detail = if (settings.guardianEnabled) "已开启，降低被系统回收概率" else "未开启，后台可能被系统清理",
+                detail = if (settings.guardianEnabled) "已开启" else "未开启",
                 ready = settings.guardianEnabled,
                 actionText = if (settings.guardianEnabled) "已开启" else "去开启",
                 onClick = onGoControlCenter
@@ -985,29 +920,13 @@ private fun WelcomeContent(
         }
 
         Spacer(Modifier.height(16.dp))
-        Text(
-            text = "试试这样说",
-            color = NovaColors.TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 2.dp, bottom = 8.dp)
-        )
         welcomeSuggestions.forEach { suggestion ->
             SuggestionCard(
                 suggestion = suggestion,
                 onClick = { onFillSuggestion(suggestion.title) }
             )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(7.dp))
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = "由你配置的 OpenAI 兼容接口驱动 · 所有操作均在本机执行",
-            color = NovaColors.TextMuted,
-            fontSize = 10.5.sp,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
@@ -1049,290 +968,110 @@ private fun ChatWelcomeContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 4.dp, bottom = 14.dp),
+            .padding(top = 14.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(modifier = Modifier.size(98.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(94.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                NovaColors.Cyan.copy(alpha = 0.22f),
-                                NovaColors.Violet.copy(alpha = 0.14f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            StarLogo(72.dp)
-        }
-        Spacer(Modifier.height(4.dp))
-        GradientTitle("和星控聊聊", fontSize = 29)
-        Spacer(Modifier.height(5.dp))
-        Text(
-            text = "它记得你们聊过的事，也记得替你操控手机时看到的过程",
-            color = NovaColors.TextSecondary,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            lineHeight = 19.sp
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            CapabilityChip(Icons.Rounded.ChatBubbleOutline, "正常聊天")
-            CapabilityChip(Icons.Rounded.AutoAwesome, "记得历史")
-            CapabilityChip(Icons.AutoMirrored.Rounded.Article, "观察报告")
-        }
-        Spacer(Modifier.height(15.dp))
+        StarLogo(52.dp)
+        Spacer(Modifier.height(8.dp))
+        GradientTitle("和星控聊聊", fontSize = 24)
+        Spacer(Modifier.height(14.dp))
 
         if (!apiReady) {
-            NovaCard(
-                onClick = onGoSettings,
-                contentPadding = PaddingValues(13.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(NovaColors.Warning.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("模型 API 还没准备好", color = NovaColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = if (settings.apiKey.isBlank()) {
-                                "当前接口「${settings.activeProfile.displayName(settings.safeActiveSlot)}」未填写 API Key，点击去设置"
-                            } else {
-                                "接口地址或模型名称需要检查，点击去设置"
-                            },
-                            color = NovaColors.TextMuted,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text("去设置", color = NovaColors.Cyan, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        NovaCard(contentPadding = PaddingValues(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(NovaColors.Cyan.copy(alpha = 0.22f), NovaColors.Violet.copy(alpha = 0.26f))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("星控的记忆", color = NovaColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = if (stats.hasAnyRecord) "已记住 ${stats.compact()}" else "还没有记忆，聊几句或做次任务就会开始积累",
-                        color = NovaColors.TextMuted,
-                        fontSize = 10.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                StatusPill(
-                    text = if (stats.hasAnyRecord) "可总结" else "空记忆",
-                    color = if (stats.hasAnyRecord) NovaColors.Success else NovaColors.TextMuted
-                )
-            }
-            Spacer(Modifier.height(11.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(NovaColors.Warning.copy(alpha = 0.10f))
+                    .clickable(onClick = onGoSettings)
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ChatMemoryTile(value = stats.chatConversations.toString(), label = "段对话", color = NovaColors.Cyan, modifier = Modifier.weight(1f))
-                ChatMemoryTile(value = stats.workTasks.toString(), label = "次操控记录", color = NovaColors.Violet, modifier = Modifier.weight(1f))
-                ChatMemoryTile(value = stats.workSteps.toString(), label = "个操作观察", color = NovaColors.Pink, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.Key, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "模型 API 未配置",
+                    color = NovaColors.Warning,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("去设置", color = NovaColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = "记忆只来自本机保存的聊天与工作记录，不会读取其它应用数据；在历史里删除某段记录后，它也会从记忆中移除。",
-                color = NovaColors.TextMuted,
-                fontSize = 10.sp,
-                lineHeight = 15.sp
-            )
         }
 
-        Spacer(Modifier.height(12.dp))
-        val reportShape = RoundedCornerShape(18.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(reportShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            NovaColors.Cyan.copy(alpha = 0.18f),
-                            NovaColors.Violet.copy(alpha = 0.20f),
-                            NovaColors.Pink.copy(alpha = 0.13f)
-                        )
-                    )
+        NovaCard(contentPadding = PaddingValues(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "记忆",
+                    color = NovaColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
-                .border(1.dp, NovaColors.Cyan.copy(alpha = 0.36f), reportShape)
-                .clickable(enabled = !busy, onClick = onGenerateReport)
-                .padding(14.dp)
-        ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(
-                                Brush.linearGradient(listOf(NovaColors.Cyan, NovaColors.Violet, NovaColors.Pink))
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Article, contentDescription = null, tint = NovaColors.OnGradient, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "生成个人观察报告",
-                            color = NovaColors.TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "把历史对话和手机操控记录串起来，看看你是怎样一个人、最近在关注什么",
-                            color = NovaColors.TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-                Spacer(Modifier.height(11.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (!stats.hasAnyRecord) {
-                            "先聊几句或完成一次工作任务，报告才有依据"
-                        } else if (!apiReady) {
-                            "配置好模型 API 后即可生成"
-                        } else {
-                            "约 10–30 秒生成 · 结果保存为对话，可继续追问"
-                        },
-                        color = NovaColors.TextMuted,
-                        fontSize = 10.5.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (busy) Color(0x22FFFFFF) else NovaColors.Cyan)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (busy) "请稍候" else "开始生成",
-                            color = if (busy) NovaColors.TextMuted else NovaColors.OnGradient,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (!busy) {
-                            Spacer(Modifier.width(2.dp))
-                            Icon(
-                                Icons.Rounded.NorthEast,
-                                contentDescription = null,
-                                tint = NovaColors.OnGradient,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = if (stats.hasAnyRecord) "可总结" else "暂无记录",
+                    color = if (stats.hasAnyRecord) NovaColors.Success else NovaColors.TextMuted,
+                    fontSize = 10.5.sp
+                )
             }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = if (stats.hasAnyRecord) "已记住 ${stats.compact()}" else "聊几句或做次任务，就会开始积累",
+                color = NovaColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ChatMemoryTile(stats.chatConversations.toString(), "段对话", NovaColors.Cyan, Modifier.weight(1f))
+                ChatMemoryTile(stats.workTasks.toString(), "次操控", NovaColors.Violet, Modifier.weight(1f))
+                ChatMemoryTile(stats.workSteps.toString(), "个观察", NovaColors.Pink, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(11.dp))
+            GradientButton(
+                text = if (busy) "请稍候…" else "生成个人观察报告",
+                icon = Icons.AutoMirrored.Rounded.Article,
+                onClick = onGenerateReport,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                height = 42.dp
+            )
         }
 
         Spacer(Modifier.height(16.dp))
-        Text(
-            text = "可以这样聊",
-            color = NovaColors.TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 2.dp, bottom = 8.dp)
-        )
         chatSuggestions.forEach { suggestion ->
             SuggestionCard(
                 suggestion = suggestion,
                 onClick = { onFillSuggestion(suggestion.title) }
             )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(7.dp))
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = "对话模式不会点击或读取实时屏幕 · 所有聊天与报告只保存在本机",
-            color = NovaColors.TextMuted,
-            fontSize = 10.5.sp,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
 @Composable
 private fun ChatMemoryTile(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0x12FFFFFF))
-            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(12.dp))
-            .padding(vertical = 9.dp, horizontal = 4.dp),
+        modifier = modifier.padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
             color = color,
-            fontSize = 20.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
-        Spacer(Modifier.height(1.dp))
         Text(
             text = label,
             color = NovaColors.TextMuted,
             fontSize = 10.sp,
             maxLines = 1
         )
-    }
-}
-
-@Composable
-private fun CapabilityChip(icon: ImageVector, text: String) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color(0x1AFFFFFF))
-            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(12.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(text, color = NovaColors.TextSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -1348,34 +1087,26 @@ private fun ReadinessRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 7.dp, horizontal = 2.dp),
+            .padding(vertical = 7.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background((if (ready) NovaColors.Success else NovaColors.Warning).copy(alpha = 0.13f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (ready) NovaColors.Success else NovaColors.Warning,
-                modifier = Modifier.size(17.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (ready) NovaColors.Success else NovaColors.Warning,
+            modifier = Modifier.size(17.dp)
+        )
+        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = NovaColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(detail, color = NovaColors.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = NovaColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+            Text(detail, color = NovaColors.TextMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(6.dp))
         Text(
             text = actionText,
-            color = if (ready) NovaColors.Success else NovaColors.Cyan,
+            color = if (ready) NovaColors.TextMuted else NovaColors.Cyan,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
@@ -1389,53 +1120,35 @@ private fun ReadinessDivider() {
         Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(Color(0x14FFFFFF))
+            .background(Color(0x12FFFFFF))
     )
 }
 
 @Composable
 private fun SuggestionCard(suggestion: Suggestion, onClick: () -> Unit) {
-    NovaCard(
-        onClick = onClick,
-        contentPadding = PaddingValues(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0x0FFFFFFF))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(NovaColors.Cyan.copy(alpha = 0.20f), NovaColors.Violet.copy(alpha = 0.22f))
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(suggestion.icon, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = suggestion.title,
-                    color = NovaColors.TextPrimary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 18.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = suggestion.subtitle,
-                    color = NovaColors.TextMuted,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = NovaColors.TextMuted, modifier = Modifier.size(15.dp))
-        }
+        Icon(suggestion.icon, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = suggestion.title,
+            color = NovaColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            lineHeight = 18.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = NovaColors.TextMuted, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -2494,15 +2207,10 @@ private fun InputBar(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (visionOn) NovaColors.Cyan.copy(alpha = 0.14f) else Color(0x14FFFFFF))
-                        .border(
-                            1.dp,
-                            if (visionOn) NovaColors.Cyan.copy(alpha = 0.38f) else Color(0x22FFFFFF),
-                            RoundedCornerShape(999.dp)
-                        )
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (visionOn) NovaColors.Cyan.copy(alpha = 0.13f) else Color(0x0FFFFFFF))
                         .clickable(enabled = enabledVision, role = Role.Button, onClick = onToggleVision)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -2519,42 +2227,14 @@ private fun InputBar(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                Spacer(Modifier.width(6.dp))
-                if (chatMode) {
+                if (!chatMode) {
+                    Spacer(Modifier.width(6.dp))
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(NovaColors.Violet.copy(alpha = 0.12f))
-                            .border(1.dp, NovaColors.Violet.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChatBubbleOutline,
-                            contentDescription = null,
-                            tint = NovaColors.Violet,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = "仅聊天",
-                            color = Color(0xFFC9C2FF),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (returnHomeBeforeTask) NovaColors.Violet.copy(alpha = 0.14f) else Color(0x14FFFFFF))
-                            .border(
-                                1.dp,
-                                if (returnHomeBeforeTask) NovaColors.Violet.copy(alpha = 0.40f) else Color(0x22FFFFFF),
-                                RoundedCornerShape(999.dp)
-                            )
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (returnHomeBeforeTask) NovaColors.Violet.copy(alpha = 0.13f) else Color(0x0FFFFFFF))
                             .clickable(enabled = !taskActive && !preparing, role = Role.Button, onClick = onToggleReturnHome)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -2572,30 +2252,31 @@ private fun InputBar(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = when {
-                        preparing -> prepLabel ?: "正在准备消息…"
-                        !chatMode && paused -> "任务已暂停 · 可输入补充指令后点继续"
-                        !chatMode && taskActive -> "任务执行中 · 可先输入下一条指令…"
-                        chatMode && chatGenerating -> "${chatStatusText.ifBlank { "正在思考…" }} · 点右侧可停止"
-                        pendingImages.isNotEmpty() && !visionOn -> "已附图，请先打开视觉再发送"
-                        pendingImages.isNotEmpty() -> "已选 ${pendingImages.size}/${ImageSupport.MAX_IMAGES_PER_MESSAGE} 张图片，可补充文字说明"
-                        chatMode -> "对话模式 · 可发图片，输入 @ 引用资源库"
-                        else -> "可发送图片 · 输入 @ 引用资源库"
-                    },
-                    color = when {
-                        preparing -> NovaColors.Cyan
-                        !chatMode && paused -> NovaColors.Warning
-                        chatMode && chatGenerating -> NovaColors.Cyan
-                        pendingImages.isNotEmpty() && !visionOn -> NovaColors.Warning
-                        else -> NovaColors.TextMuted
-                    },
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                val statusNotice: String? = when {
+                    preparing -> prepLabel ?: "正在准备消息…"
+                    !chatMode && paused -> "已暂停 · 可补充指令后继续"
+                    !chatMode && taskActive -> "执行中…"
+                    chatMode && chatGenerating -> "${chatStatusText.ifBlank { "正在思考…" }}"
+                    pendingImages.isNotEmpty() && !visionOn -> "请先打开视觉"
+                    pendingImages.isNotEmpty() -> "已选 ${pendingImages.size}/${ImageSupport.MAX_IMAGES_PER_MESSAGE} 张图片"
+                    else -> null
+                }
+                if (statusNotice != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = statusNotice,
+                        color = when {
+                            preparing || chatGenerating -> NovaColors.Cyan
+                            !chatMode && paused -> NovaColors.Warning
+                            pendingImages.isNotEmpty() && !visionOn -> NovaColors.Warning
+                            else -> NovaColors.TextMuted
+                        },
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

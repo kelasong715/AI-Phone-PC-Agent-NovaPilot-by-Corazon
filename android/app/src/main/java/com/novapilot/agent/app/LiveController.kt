@@ -11,8 +11,11 @@ import com.novapilot.agent.core.AgentAction
 import com.novapilot.agent.core.AgentEngine
 import com.novapilot.agent.core.AgentStep
 import com.novapilot.agent.core.ApiException
+import com.novapilot.agent.accessibility.ScreenTextCollector
 import com.novapilot.agent.core.AppSettings
+import com.novapilot.agent.core.BargeInDetector
 import com.novapilot.agent.core.ContinuousVoiceRecognizer
+import com.novapilot.agent.core.DoubaoVoiceRecognizer
 import com.novapilot.agent.core.DeviceController
 import com.novapilot.agent.core.DeviceUnavailableException
 import com.novapilot.agent.core.EngineControl
@@ -33,6 +36,7 @@ import com.novapilot.agent.core.PendingConfirmation
 import com.novapilot.agent.core.RunContext
 import com.novapilot.agent.core.RunParams
 import com.novapilot.agent.core.RunResult
+import com.novapilot.agent.core.ScreenContextCorrector
 import com.novapilot.agent.core.TaskPhase
 import com.novapilot.agent.core.WebToolService
 import com.novapilot.agent.data.AndroidImageCodec
@@ -98,6 +102,13 @@ class LiveController(
 
     private var voice: LiveVoiceInput? = null
     private var voiceEngineInUse: LiveVoiceEngine? = null
+    /** 本次会话内因豆包 Key 缺失/鉴权失败/网络异常自动回退到离线中文，不改写用户设置。 */
+    private var sessionEngineFallback: LiveVoiceEngine? = null
+    @Volatile
+    private var bargeDetector: BargeInDetector? = null
+    private var screenVocabJob: Job? = null
+    @Volatile
+    private var screenVocab: List<String> = emptyList()
     private var partialDebounceJob: Job? = null
     private var provisionalText: String = ""
     private var lastProvisionalSubmitted: String = ""
@@ -108,6 +119,12 @@ class LiveController(
     private var ttsWatchdogJob: Job? = null
     @Volatile
     private var currentUtteranceId: String? = null
+    @Volatile
+    private var currentUtteranceText: String = ""
+    @Volatile
+    private var selfEchoGuardText: String = ""
+    @Volatile
+    private var selfEchoGuardUntil: Long = 0L
 
     private val annotationJobs = ConcurrentHashMap<String, Job>()
 
@@ -125,8 +142,14 @@ class LiveController(
         validateSettings(settings)?.let { return it }
 
         val canRecord = hasRecordPermission()
-        val engine = settings.liveVoiceEngine
-        val voiceAvailable = engine == LiveVoiceEngine.OFFLINE || SpeechRecognizer.isRecognitionAvailable(appContext)
+        sessionEngineFallback = null
+        val requestedEngine = settings.liveVoiceEngine
+        val engine = resolveEffectiveEngine(settings)
+        val doubaoKeyMissing = requestedEngine == LiveVoiceEngine.DOUBAO && settings.liveDoubaoApiKey.isBlank()
+        val voiceAvailable = when (engine) {
+            LiveVoiceEngine.OFFLINE, LiveVoiceEngine.DOUBAO -> true
+            LiveVoiceEngine.SYSTEM -> SpeechRecognizer.isRecognitionAvailable(appContext)
+        }
         val canUseVoice = canRecord && voiceAvailable
         initTts()
         pauseDeferred = null
@@ -150,15 +173,16 @@ class LiveController(
             micError = when {
                 !settings.liveContinuousVoice -> ""
                 !canRecord -> ""
-                !voiceAvailable -> "当前设备没有可用的系统语音识别服务，请在设置切回「内置离线中文」或直接用文字指令。"
+                !voiceAvailable -> "当前设备没有可用的系统语音识别服务，请到设置切到「豆包流式语音识别 2.0」或「内置离线中文」。"
                 else -> ""
             },
             statusText = when {
                 !settings.liveContinuousVoice -> "实时互动已开启（语音监听已关闭），请输入快速文字指令。"
                 !canRecord -> "实时互动已开启，但尚未授权麦克风；授权后即可语音操控，也可以先用文字指令。"
-                !voiceAvailable -> "实时互动已开启（系统语音不可用，可切回内置离线中文），也可以直接用文字指令。"
-                engine == LiveVoiceEngine.OFFLINE -> "实时互动已开启，使用内置离线中文语音；说一句话或输入指令，任何时候都可以直接打断。"
-                else -> "实时互动已开启，使用系统语音；说一句话或输入指令，任何时候都可以直接打断。"
+                !voiceAvailable -> "实时互动已开启（系统语音不可用，可切到豆包云端或内置离线中文），也可以直接用文字指令。"
+                engine == LiveVoiceEngine.DOUBAO -> "实时互动已开启 · 豆包流式语音 2.0（最准）；随时开口都能打断星控，也可以直接输入文字指令。"
+                engine == LiveVoiceEngine.OFFLINE -> "实时互动已开启 · 内置离线中文；说一句话或输入指令，随时开口都能打断星控。"
+                else -> "实时互动已开启 · 系统语音；说一句话或输入指令，随时开口都能打断星控。"
             },
             startedAt = now,
             lastUpdateAt = now
@@ -166,12 +190,20 @@ class LiveController(
         addLog(
             LiveSpeaker.SYSTEM,
             "实时互动已开启 · 正常 API 极速循环",
-            "模型：${settings.activeProfile.displayName(settings.safeActiveSlot)} / ${settings.model} · 无需 Realtime Key"
+            "模型：${settings.activeProfile.displayName(settings.safeActiveSlot)} / ${settings.model} · 语音：${engine.label}"
         )
+        if (doubaoKeyMissing) {
+            addLog(
+                LiveSpeaker.SYSTEM,
+                "豆包语音 API Key 尚未填写，本次先用内置离线中文",
+                "到「设置 → 实时互动 → 豆包流式语音识别 2.0」填入 Key 后即可启用最准的云端识别。"
+            )
+        }
+        startScreenVocabularyRefresh()
         if (settings.liveContinuousVoice) {
             when {
                 !canRecord -> addLog(LiveSpeaker.SYSTEM, "尚未授权麦克风权限", "可点击实时页的「开启语音」授权；现在也可以直接用文字指令。")
-                !voiceAvailable -> addLog(LiveSpeaker.SYSTEM, "系统未提供语音识别服务", "已保留文字指令；可在「设置 → 实时互动」切回「内置离线中文」。")
+                !voiceAvailable -> addLog(LiveSpeaker.SYSTEM, "系统未提供语音识别服务", "已保留文字指令；可在「设置 → 实时互动」切到「豆包流式语音识别 2.0」或「内置离线中文」。")
                 else -> startVoice()
             }
         }
@@ -194,78 +226,144 @@ class LiveController(
         return null
     }
 
-    private fun startVoice() {
-        val engine = settingsStore.settings.value.sanitized().liveVoiceEngine
-        voice?.stop()
-        val onPartial: (String) -> Unit = { text -> handleVoicePartial(text) }
-        val onFinal: (String) -> Unit = { text -> handleVoiceFinal(text) }
-        val onListening: (Boolean) -> Unit = { listening ->
-            if (sessionActive) {
-                _state.update { state ->
-                    state.copy(
-                        micListening = listening,
-                        micError = if (listening) "" else state.micError,
-                        lastUpdateAt = System.currentTimeMillis()
-                    )
-                }
-            }
+    private fun resolveEffectiveEngine(settings: AppSettings): LiveVoiceEngine {
+    val requested = settings.liveVoiceEngine
+    if (requested == LiveVoiceEngine.DOUBAO && !settings.liveDoubaoConfigured) return LiveVoiceEngine.OFFLINE
+    if (requested == LiveVoiceEngine.DOUBAO && sessionEngineFallback == LiveVoiceEngine.OFFLINE) return LiveVoiceEngine.OFFLINE
+    return requested
+}
+
+private fun startScreenVocabularyRefresh() {
+    screenVocabJob?.cancel()
+    screenVocab = emptyList()
+    screenVocabJob = scope.launch(Dispatchers.Main.immediate) {
+        while (isActive && sessionActive) {
+            val collected = runCatching { ScreenTextCollector.collectActiveScreen() }.getOrDefault(emptyList())
+            if (collected.isNotEmpty()) screenVocab = collected
+            delay(800L)
         }
-        val onError: (String) -> Unit = { message ->
-            if (sessionActive) {
-                _state.update { state ->
-                    state.copy(
-                        micError = message,
-                        micListening = if (message.isBlank()) state.micListening else false,
-                        lastUpdateAt = System.currentTimeMillis()
-                    )
-                }
-                if (message.isNotBlank()) addLog(LiveSpeaker.SYSTEM, message)
-            }
-        }
-        val recognizer: LiveVoiceInput = if (engine == LiveVoiceEngine.OFFLINE) {
-            VoskVoiceRecognizer(
-                context = appContext,
-                onPartial = onPartial,
-                onFinal = onFinal,
-                onListeningChanged = onListening,
-                onError = onError
-            )
-        } else {
-            ContinuousVoiceRecognizer(
-                context = appContext,
-                onPartial = onPartial,
-                onFinal = onFinal,
-                onListeningChanged = onListening,
-                onError = onError
-            )
-        }
-        voice = recognizer
-        voiceEngineInUse = engine
-        _state.update {
-            it.copy(
-                micEnabled = true,
-                micMuted = false,
-                micListening = false,
-                micError = "",
-                lastUpdateAt = System.currentTimeMillis()
-            )
-        }
-        if (engine == LiveVoiceEngine.OFFLINE) {
-            addLog(LiveSpeaker.SYSTEM, "语音引擎：内置离线中文（Vosk）", "不依赖系统语音服务；首次加载会解压中文模型，之后秒开。")
-        } else {
-            addLog(LiveSpeaker.SYSTEM, "语音引擎：系统语音（SpeechRecognizer）", "如果连续出现错误码 8/11，请到设置切回「内置离线中文」。")
-        }
-        recognizer.start()
     }
+}
+
+private fun correctByScreen(raw: String): ScreenContextCorrector.Result {
+    val vocab = screenVocab
+    if (vocab.isEmpty()) return ScreenContextCorrector.Result(raw)
+    return runCatching { ScreenContextCorrector.correct(raw, vocab) }.getOrDefault(ScreenContextCorrector.Result(raw))
+}
+
+/** 豆包云端语音不可用（Key 错误/网络/多次重连失败）时自动回退内置离线中文，不打断当前会话。 */
+private fun fallbackToOfflineVoice(reason: String) {
+    if (!sessionActive) return
+    sessionEngineFallback = LiveVoiceEngine.OFFLINE
+    if (voiceEngineInUse == LiveVoiceEngine.OFFLINE && voice != null) return
+    addLog(LiveSpeaker.SYSTEM, "豆包云端语音不可用，已自动切回内置离线中文", reason.take(200))
+    _state.update {
+        it.copy(
+            notice = "豆包云端语音不可用，已自动切回内置离线中文。",
+            micError = "",
+            micListening = false,
+            lastUpdateAt = System.currentTimeMillis()
+        )
+    }
+    startVoice()
+}
+
+private fun startVoice() {
+    val settings = settingsStore.settings.value.sanitized()
+    val engine = resolveEffectiveEngine(settings)
+    stopBargeMonitor()
+    voice?.stop()
+    val onPartial: (String) -> Unit = { text -> handleVoicePartial(text) }
+    val onFinal: (String) -> Unit = { text -> handleVoiceFinal(text) }
+    val onListening: (Boolean) -> Unit = { listening ->
+        if (sessionActive) {
+            _state.update { state ->
+                state.copy(
+                    micListening = listening,
+                    micError = if (listening) "" else state.micError,
+                    lastUpdateAt = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+    val onError: (String) -> Unit = { message ->
+        if (sessionActive) {
+            _state.update { state ->
+                state.copy(
+                    micError = message,
+                    micListening = if (message.isBlank()) state.micListening else false,
+                    lastUpdateAt = System.currentTimeMillis()
+                )
+            }
+            if (message.isNotBlank()) addLog(LiveSpeaker.SYSTEM, message)
+        }
+    }
+    val recognizer: LiveVoiceInput = when (engine) {
+        LiveVoiceEngine.OFFLINE -> VoskVoiceRecognizer(
+            context = appContext,
+            onPartial = onPartial,
+            onFinal = onFinal,
+            onListeningChanged = onListening,
+            onError = onError
+        )
+        LiveVoiceEngine.DOUBAO -> DoubaoVoiceRecognizer(
+            context = appContext,
+            apiKey = settings.liveDoubaoApiKey,
+            onPartial = onPartial,
+            onFinal = onFinal,
+            onListeningChanged = onListening,
+            onError = onError,
+            onFatal = { message ->
+                scope.launch(Dispatchers.Main.immediate) { fallbackToOfflineVoice(message) }
+            }
+        )
+        LiveVoiceEngine.SYSTEM -> ContinuousVoiceRecognizer(
+            context = appContext,
+            onPartial = onPartial,
+            onFinal = onFinal,
+            onListeningChanged = onListening,
+            onError = onError
+        )
+    }
+    voice = recognizer
+    voiceEngineInUse = engine
+    _state.update {
+        it.copy(
+            micEnabled = true,
+            micMuted = false,
+            micListening = false,
+            micError = "",
+            lastUpdateAt = System.currentTimeMillis()
+        )
+    }
+    when (engine) {
+        LiveVoiceEngine.DOUBAO -> addLog(
+            LiveSpeaker.SYSTEM,
+            "语音引擎：豆包流式语音识别 2.0（火山引擎）",
+            "模型 ${LiveVoiceEngine.DOUBAO_REALTIME_MODEL} · 流式最准；按小时计费（约 1 元/小时，以控制台为准）。"
+        )
+        LiveVoiceEngine.OFFLINE -> addLog(
+            LiveSpeaker.SYSTEM,
+            "语音引擎：内置离线中文（Vosk）",
+            "不依赖系统语音服务；首次加载会解压中文模型，之后秒开。"
+        )
+        LiveVoiceEngine.SYSTEM -> addLog(
+            LiveSpeaker.SYSTEM,
+            "语音引擎：系统语音（SpeechRecognizer）",
+            "如果连续出现错误码 8/11，请到设置切到豆包云端或内置离线中文。"
+        )
+    }
+    recognizer.start()
+}
 
     fun enableVoice(): String? {
         if (!sessionActive) return "请先开启实时互动。"
         if (!hasRecordPermission()) return "未授予麦克风权限，请先允许录音权限。"
         val settings = settingsStore.settings.value.sanitized()
         if (!settings.liveContinuousVoice) return "设置中已关闭「持续语音监听」，请先在设置里开启。"
-        val engine = settings.liveVoiceEngine
+        val engine = resolveEffectiveEngine(settings)
         if (engine == LiveVoiceEngine.SYSTEM && !SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            val message = "当前设备没有可用的系统语音识别服务，请到设置切回「内置离线中文」，或直接用文字指令。"
+            val message = "当前设备没有可用的系统语音识别服务，请到设置切到「豆包流式语音识别 2.0」或「内置离线中文」，或直接用文字指令。"
             _state.update { it.copy(micError = message, micListening = false, lastUpdateAt = System.currentTimeMillis()) }
             return message
         }
@@ -285,6 +383,7 @@ class LiveController(
                 )
             }
             if (needsRebuild) voice?.restart() else voice?.resume()
+            if (current.speaking) startBargeMonitorForCurrentUtterance()
         }
         addLog(LiveSpeaker.SYSTEM, "语音收音已开启", "边说边做：停顿后先执行，继续说会打断并更新指令。")
         return null
@@ -307,6 +406,7 @@ class LiveController(
             return
         }
         partialDebounceJob?.cancel()
+        stopBargeMonitor()
         voice?.pause()
         _state.update {
             it.copy(
@@ -327,6 +427,8 @@ class LiveController(
         if (!sessionActive) return
         pausedFlag = true
         partialDebounceJob?.cancel()
+        // 暂停时立即停止正在播报的语音，不再让 AI 继续说下去
+        stopSpeechForUserInterrupt(resumeVoice = true)
         if (pauseDeferred == null) pauseDeferred = CompletableDeferred()
         _state.update {
             it.copy(
@@ -365,6 +467,10 @@ class LiveController(
         generation += 1
         partialDebounceJob?.cancel()
         partialDebounceJob = null
+        screenVocabJob?.cancel()
+        screenVocabJob = null
+        screenVocab = emptyList()
+        stopBargeMonitor()
         runJob?.cancel()
         runJob = null
         pauseDeferred?.complete(Unit)
@@ -375,9 +481,13 @@ class LiveController(
         voice?.stop()
         voice = null
         voiceEngineInUse = null
+        sessionEngineFallback = null
         ttsWatchdogJob?.cancel()
         ttsWatchdogJob = null
         currentUtteranceId = null
+        currentUtteranceText = ""
+        selfEchoGuardText = ""
+        selfEchoGuardUntil = 0L
         shutdownTts()
         annotationJobs.values.forEach { it.cancel() }
         annotationJobs.clear()
@@ -438,6 +548,8 @@ class LiveController(
 
     private fun submitInstructionInternal(text: String, source: LiveInputSource, provisional: Boolean) {
         if (!sessionActive) return
+        // 用户用文字或新语音下达指令时，立即打断仍在播放的 TTS 并恢复收音
+        stopSpeechForUserInterrupt(resumeVoice = true)
         if (pausedFlag) {
             pausedFlag = false
             pauseDeferred?.complete(Unit)
@@ -646,7 +758,7 @@ class LiveController(
                     )
                 }
                 addLog(LiveSpeaker.SYSTEM, "需要你确认：${request.actionSummary}", request.riskReason)
-                speak("需要你确认：${request.actionSummary.take(24)}。请点左上角悬浮球打开实时页面允许或拒绝（通知栏也可操作）。")
+                speak("需要你确认：${request.actionSummary.take(24)}。请在通知栏点允许或拒绝，也可以打开星控实时页面操作。")
                 return try {
                     val allowed = deferred.await()
                     addLog(LiveSpeaker.SYSTEM, if (allowed) "你已允许该操作" else "你已拒绝该操作")
@@ -764,13 +876,27 @@ class LiveController(
 
     // region ---------- 连续语音 ----------
 
-    private fun handleVoicePartial(text: String) {
+    private fun shouldIgnoreAsSelfEcho(text: String): Boolean {
+        val guard = selfEchoGuardText
+        if (guard.isEmpty() || System.currentTimeMillis() > selfEchoGuardUntil) return false
+        val heard = text.filter { it in '\u4e00'..'\u9fff' || it.isLetterOrDigit() }.lowercase()
+        // 短命令（“停”“暂停”“继续”等）永远放行，避免被长篇 TTS 文本误判成回声
+        if (heard.length <= 5) return false
+        val spoken = guard.filter { it in '\u4e00'..'\u9fff' || it.isLetterOrDigit() }.lowercase()
+        return spoken.contains(heard) || heard.contains(spoken)
+    }
+
+private fun handleVoicePartial(text: String) {
         if (!sessionActive) return
         val settings = settingsStore.settings.value
-        _state.update { it.copy(lastPartial = text, micError = "", lastUpdateAt = System.currentTimeMillis()) }
+        // 按当前屏幕内容纠正常见同音误识别（如联系人「李嘉」被听成「一家」）
+        val corrected = correctByScreen(text).text.trim()
+        if (corrected.isEmpty()) return
+        if (shouldIgnoreAsSelfEcho(corrected)) return
+        _state.update { it.copy(lastPartial = corrected, micError = "", lastUpdateAt = System.currentTimeMillis()) }
         if (!settings.liveContinuousVoice || _state.value.micMuted) return
         partialDebounceJob?.cancel()
-        val candidate = text.trim()
+        val candidate = corrected
         if (candidate.length < 3) return
         partialDebounceJob = scope.launch(Dispatchers.Main.immediate) {
             delay(AppSettings.LIVE_VOICE_DEBOUNCE_MS)
@@ -789,8 +915,16 @@ class LiveController(
         if (!sessionActive) return
         partialDebounceJob?.cancel()
         partialDebounceJob = null
-        val clean = text.trim()
+        val raw = text.trim()
+        if (raw.isEmpty()) return
+        val correction = correctByScreen(raw)
+        val clean = correction.text.trim()
         if (clean.isEmpty()) return
+        if (shouldIgnoreAsSelfEcho(clean)) return
+        if (correction.changed && clean != raw) {
+            val detail = correction.corrections.joinToString("；") { "${it.from}→${it.to}" }.take(120)
+            addLog(LiveSpeaker.SYSTEM, "已按屏幕内容纠正：$raw → $clean", "界面语境同音纠错：$detail")
+        }
         _state.update { it.copy(lastPartial = "", lastHeard = clean, micError = "", lastUpdateAt = System.currentTimeMillis()) }
         val command = LiveIntentParser.parse(clean)
         if (command != LiveCommand.INSTRUCTION) {
@@ -904,11 +1038,9 @@ class LiveController(
 
     /** TTS 播报结束/失败/被停止时统一收尾：只接受当前 utterance 的回调，取消看门狗并恢复语音监听。 */
     private fun finishSpeaking(utteranceId: String? = null) {
-        if (utteranceId != null) {
-            val current = currentUtteranceId
-            if (current != null && utteranceId != current) return
-        }
+        if (utteranceId != null && utteranceId != currentUtteranceId) return
         currentUtteranceId = null
+        stopBargeMonitor()
         ttsWatchdogJob?.cancel()
         ttsWatchdogJob = null
         if (!sessionActive) return
@@ -916,6 +1048,90 @@ class LiveController(
             _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
         }
         resumeVoiceAfterSpeech()
+    }
+
+    /**
+     * 播报期间保持“语音打断”监听；一旦检测到用户开口，立刻停掉 TTS 并把预卷音频交给 ASR，
+     * 不用等 AI 说完就能直接下达新指令。
+     */
+    private fun startBargeMonitorForCurrentUtterance() {
+        val utteranceId = currentUtteranceId ?: return
+        scope.launch(Dispatchers.Main.immediate) {
+            if (!sessionActive || currentUtteranceId != utteranceId || !canBargeIn()) return@launch
+            stopBargeMonitor()
+            val detector = BargeInDetector(
+                context = appContext,
+                onDetected = { preroll -> onBargeInDetected(utteranceId, preroll) },
+                onMonitorError = { message ->
+                    scope.launch(Dispatchers.Main.immediate) {
+                        if (sessionActive) addLog(LiveSpeaker.SYSTEM, "播报期间语音打断监听异常：$message", "TTS 结束后会自动恢复收音")
+                    }
+                }
+            )
+            bargeDetector = detector
+            detector.start()
+        }
+    }
+
+    private fun stopBargeMonitor() {
+        val detector = bargeDetector
+        bargeDetector = null
+        runCatching { detector?.stop() }
+    }
+
+    private fun canBargeIn(): Boolean {
+        if (!sessionActive) return false
+        val settings = settingsStore.settings.value
+        val current = _state.value
+        return settings.liveContinuousVoice && settings.liveSpeakReplies &&
+            current.micEnabled && !current.micMuted && hasRecordPermission() && voice != null
+    }
+
+    /** 用户开口（或输入文字/点暂停）打断 TTS：立即静音 AI 输出并恢复收音，可带开口前的音频预卷。 */
+    private fun onBargeInDetected(utteranceId: String, preroll: ShortArray?) {
+        if (!sessionActive || currentUtteranceId != utteranceId) return
+        // 记录被打断的播报文本，短时间内若 ASR 收到高度重合的长句，视为 TTS 自身回声丢弃
+        selfEchoGuardText = currentUtteranceText
+        selfEchoGuardUntil = System.currentTimeMillis() + 3500L
+        currentUtteranceId = null
+        currentUtteranceText = ""
+        ttsWatchdogJob?.cancel()
+        ttsWatchdogJob = null
+        stopBargeMonitor()
+        runCatching { tts?.stop() }
+        _state.update {
+            it.copy(
+                speaking = false,
+                statusText = liveStatusAfterInterrupt(it),
+                lastUpdateAt = System.currentTimeMillis()
+            )
+        }
+        addLog(LiveSpeaker.SYSTEM, "检测到你开口，已打断播报", "立即恢复收音并听你说")
+        resumeVoiceAfterSpeech(preroll)
+    }
+
+    private fun stopSpeechForUserInterrupt(resumeVoice: Boolean, preroll: ShortArray? = null) {
+        val hadSpeech = currentUtteranceId != null || _state.value.speaking || bargeDetector != null
+        if (!hadSpeech) return
+        currentUtteranceId = null
+        ttsWatchdogJob?.cancel()
+        ttsWatchdogJob = null
+        stopBargeMonitor()
+        runCatching { tts?.stop() }
+        if (_state.value.speaking) {
+            _state.update { it.copy(speaking = false, lastUpdateAt = System.currentTimeMillis()) }
+        }
+        if (resumeVoice) resumeVoiceAfterSpeech(preroll)
+    }
+
+    private fun liveStatusAfterInterrupt(state: LiveUiState): String = when (state.phase) {
+        LivePhase.LISTENING, LivePhase.IDLE -> "正在听你说…"
+        LivePhase.THINKING -> "正在思考…"
+        LivePhase.ACTING -> "正在执行…"
+        LivePhase.PAUSED -> state.statusText
+        LivePhase.CONNECTING -> "正在连接…"
+        LivePhase.ERROR -> state.statusText
+        else -> state.statusText
     }
 
     private fun speak(text: String) {
@@ -928,11 +1144,14 @@ class LiveController(
             val utterance = clean.take(150)
             val utteranceId = "nova-live-${System.currentTimeMillis()}"
             currentUtteranceId = utteranceId
+            currentUtteranceText = utterance
             val result = tts?.speak(utterance, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (result == TextToSpeech.ERROR) {
-                finishSpeaking()
+                finishSpeaking(utteranceId)
                 return
             }
+            // 播报期间不再“关麦”：启动带 AEC 的轻量监听，用户一开口立即打断 TTS
+            startBargeMonitorForCurrentUtterance()
             // 兜底：部分机型 TTS 不回调 onDone/onStop，这里按时长自动恢复收音，避免一直“正在播报”听不见用户。
             val timeoutMs = (utterance.length * 180L + 5000L).coerceIn(8000L, 20000L)
             ttsWatchdogJob = scope.launch {
@@ -941,16 +1160,20 @@ class LiveController(
                 if (sessionActive && _state.value.speaking) {
                     addLog(LiveSpeaker.SYSTEM, "语音播报超时，已自动恢复语音收音")
                 }
-                finishSpeaking()
+                finishSpeaking(utteranceId)
             }
         }
     }
 
-    private fun resumeVoiceAfterSpeech() {
+    private fun resumeVoiceAfterSpeech(preroll: ShortArray? = null) {
         if (!sessionActive) return
         val settings = settingsStore.settings.value
         if (settings.liveContinuousVoice && !_state.value.micMuted && _state.value.micEnabled) {
-            voice?.resume()
+            if (preroll != null && preroll.isNotEmpty()) {
+                voice?.resumeWithPreroll(preroll)
+            } else {
+                voice?.resume()
+            }
         }
     }
 

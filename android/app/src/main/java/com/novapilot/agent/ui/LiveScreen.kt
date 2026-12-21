@@ -179,18 +179,16 @@ fun LiveScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 14.dp, bottom = 8.dp),
+                .padding(top = 10.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                GradientTitle("实时互动", fontSize = 26)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "星球星轨 · 倾听呼吸 · 思考星轨旋转 · 随时打断",
-                    color = NovaColors.TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
+            Text(
+                text = "实时互动",
+                color = NovaColors.TextPrimary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
             StatusPill(
                 text = when {
                     state.active -> when (state.visualMode) {
@@ -241,15 +239,10 @@ fun LiveScreen(
                             Spacer(Modifier.width(9.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "还没有开启无障碍服务",
+                                    "未开启无障碍服务",
                                     color = NovaColors.TextPrimary,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    "实时互动需要读取屏幕与执行点击，请先到操控中心开启。",
-                                    color = NovaColors.TextMuted,
-                                    fontSize = 11.sp
                                 )
                             }
                             OutlineButton(
@@ -295,16 +288,15 @@ fun LiveScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "实时记录",
-                            color = NovaColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "记录",
+                            color = NovaColors.TextMuted,
+                            fontSize = 11.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "清空",
                             color = NovaColors.TextMuted,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { controller.clearLiveTranscript() }
@@ -314,18 +306,6 @@ fun LiveScreen(
                 }
                 items(state.transcript, key = { it.id }) { entry ->
                     LiveLogRow(entry)
-                }
-            } else if (state.active) {
-                item(key = "empty_log") {
-                    Text(
-                        text = "说句话或输入快速指令，星控会边看屏幕边执行；页面记录会实时出现在这里。",
-                        color = NovaColors.TextMuted,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    )
                 }
             }
         }
@@ -349,7 +329,7 @@ fun LiveScreen(
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            text = if (state.active) "输入快速指令，随时打断当前动作…" else "先输入第一条任务，或直接点右侧开始",
+                            text = if (state.active) "输入指令，随时打断…" else "输入第一条任务…",
                             color = NovaColors.TextMuted,
                             fontSize = 13.sp,
                             maxLines = 1,
@@ -421,132 +401,71 @@ private fun IdleHeroCard(
     val visionReady = settings.visionEnabled
     val profileName = settings.activeProfile.displayName(settings.safeActiveSlot)
     val modelName = settings.model.ifBlank { "未填模型" }
-    NovaCard(contentPadding = PaddingValues(16.dp)) {
+    NovaCard(contentPadding = PaddingValues(14.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LiveOrb(active = false, phase = LivePhase.IDLE, modifier = Modifier.size(172.dp))
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "看见屏幕，听懂你，立刻动手",
-                color = NovaColors.TextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "不需要 Realtime Key：直接使用你当前选中的正常 API 与视觉模型。" +
-                    "星球 + 星轨核心：倾听时整颗星轨球呼吸式微放大/微缩小（星轨静止），开始思考或执行后三条星轨以不同速度相对旋转；" +
-                    "支持边说边做、随时打断，关键位置还能在屏幕上圈出来。",
-                color = NovaColors.TextSecondary,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(14.dp))
-
-            val shape = RoundedCornerShape(16.dp)
-            Column(
+            LiveOrb(active = false, phase = LivePhase.IDLE, modifier = Modifier.size(164.dp))
+            Spacer(Modifier.height(4.dp))
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .background(Color(0x1A5FE8FF))
-                    .border(1.dp, NovaColors.Cyan.copy(alpha = 0.35f), shape)
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onGoSettings)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(NovaColors.Cyan.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            tint = NovaColors.Cyan,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "当前接口 · 正常 API 极速循环",
-                            color = NovaColors.TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "$profileName · $modelName",
-                            color = NovaColors.TextSecondary,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 15.sp
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    StatusPill(
-                        text = if (visionReady) "视觉已开" else "视觉未开",
-                        color = if (visionReady) NovaColors.Success else NovaColors.Warning
-                    )
-                }
+                Text(
+                    text = "$profileName · $modelName",
+                    color = NovaColors.TextSecondary,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                StatusPill(
+                    text = if (visionReady) "视觉已开" else "视觉未开",
+                    color = if (visionReady) NovaColors.Success else NovaColors.Warning
+                )
             }
             if (!activeConfigured || !visionReady) {
-                Spacer(Modifier.height(9.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(NovaColors.Warning.copy(alpha = 0.10f))
+                        .clickable(onClick = onGoSettings)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = NovaColors.Warning, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = when {
-                            !activeConfigured && !visionReady -> "当前接口还没配好（API Key / 地址 / 模型），且未打开视觉模式。"
-                            !activeConfigured -> "当前接口还没配好：请先填写 API Key、地址和模型。"
-                            else -> "实时互动要看见屏幕：请在设置里为当前接口打开「视觉模式」。"
+                            !activeConfigured && !visionReady -> "接口未配置，且视觉未开启"
+                            !activeConfigured -> "当前接口未配置"
+                            else -> "实时互动需要视觉模式"
                         },
                         color = NovaColors.Warning,
                         fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = "去设置",
                         color = NovaColors.Cyan,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onGoSettings)
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             GradientButton(
                 text = if (accessibilityConnected) "开始实时互动" else "先开启无障碍服务",
                 icon = if (accessibilityConnected) Icons.Rounded.Bolt else Icons.Rounded.TouchApp,
                 onClick = { if (accessibilityConnected) onStart() else onGoControlCenter() },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "开始后左上角会显示一个 64dp 可拖动星轨悬浮球（没有对话框背景，单击打开本页）和屏幕标注层。切到别的 App 也可以继续说话或回到本页输入指令；敏感操作仍会先请你确认。",
-                color = NovaColors.TextMuted,
-                fontSize = 11.sp,
-                lineHeight = 15.5.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(12.dp))
-            GlassDivider()
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier
@@ -580,14 +499,14 @@ private fun ActiveStatusCard(
     val phaseColor = livePhaseColor(state.phase)
     val micReady = state.micEnabled && !state.micMuted && state.micListening
     val micLine = when {
-        !settings.liveContinuousVoice -> "语音已关闭 · 文字指令"
-        !micGranted || !state.micEnabled -> "语音待开启 · 文字指令"
-        state.micMuted -> "已静音 · 文字指令"
-        state.speaking -> "正在播报 · 自动暂停收音"
-        state.micListening -> "麦克风已就绪 · 正常 API"
-        else -> "语音自动重连中 · 正常 API"
+        !settings.liveContinuousVoice -> "仅文字指令"
+        !micGranted || !state.micEnabled -> "语音待开启"
+        state.micMuted -> "已静音"
+        state.speaking -> "播报中 · 暂停收音"
+        state.micListening -> "麦克风就绪"
+        else -> "语音重连中"
     }
-    NovaCard(contentPadding = PaddingValues(15.dp)) {
+    NovaCard(contentPadding = PaddingValues(14.dp)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -596,31 +515,19 @@ private fun ActiveStatusCard(
                 active = true,
                 phase = state.phase,
                 speaking = state.speaking,
-                modifier = Modifier.size(168.dp)
+                modifier = Modifier.size(164.dp)
             )
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusPill(
-                    text = when (state.visualMode) {
-                        LiveVisualMode.LISTENING -> if (state.speaking) "播报中" else "正在听"
-                        LiveVisualMode.WORKING -> if (state.phase == LivePhase.ACTING) "执行中" else "思考中"
-                        LiveVisualMode.PAUSED -> "已暂停"
-                        LiveVisualMode.ERROR -> "需要处理"
-                        LiveVisualMode.IDLE -> "待机"
-                    },
-                    color = phaseColor
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = when (state.visualMode) {
-                        LiveVisualMode.WORKING -> "星轨旋转思考 · 正常 API"
-                        LiveVisualMode.LISTENING -> if (state.speaking) "星轨球播报 · 正常 API" else "星轨球呼吸倾听 · 正常 API"
-                        else -> micLine
-                    },
-                    color = NovaColors.TextMuted,
-                    fontSize = 10.5.sp
-                )
-            }
+            StatusPill(
+                text = when (state.visualMode) {
+                    LiveVisualMode.LISTENING -> if (state.speaking) "播报中" else "正在听"
+                    LiveVisualMode.WORKING -> if (state.phase == LivePhase.ACTING) "执行中" else "思考中"
+                    LiveVisualMode.PAUSED -> "已暂停"
+                    LiveVisualMode.ERROR -> "需要处理"
+                    LiveVisualMode.IDLE -> "待机"
+                },
+                color = phaseColor
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = state.statusText.ifBlank { state.overlayTitle },
@@ -1054,7 +961,7 @@ private fun LiveOrb(
     }
 }
 
-private const val ORBIT_CLOCK_PERIOD_MS = 12000
+private const val ORBIT_CLOCK_PERIOD_MS = 720000
 
 private data class StarOrbPalette(
     val light: Color,
@@ -1131,12 +1038,29 @@ private fun DrawScope.drawStarOrbitOrb(
         center = center
     )
 
-    // 2) 三条椭圆星轨：思考/干活时各自以不同速度、相反方向旋转；倾听时静止
+    // 1b) 星尘背景：几颗微弱闪烁的星点，增加星空层次
+    val starDust = floatArrayOf(
+        -0.38f, -0.24f, 0.012f, 0.2f, 0.34f, -0.31f, 0.015f, 1.4f,
+        0.41f, 0.10f, 0.010f, 2.6f, -0.33f, 0.31f, 0.012f, 3.7f,
+        0.10f, -0.41f, 0.011f, 4.9f, -0.17f, 0.39f, 0.009f, 0.8f
+    )
+    var starIdx = 0
+    while (starIdx < starDust.size) {
+        val tw = 0.45f + 0.55f * ((kotlin.math.sin(elapsedMs / 540.0 + starDust[starIdx + 3]) + 1.0) / 2.0).toFloat()
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f * tw),
+            radius = unit * starDust[starIdx + 2] * scale,
+            center = Offset(cx + starDust[starIdx] * unit * scale, cy + starDust[starIdx + 1] * unit * scale)
+        )
+        starIdx += 4
+    }
+
+    // 2) 三条椭圆星轨：倾听时慢速旋转，思考/干活时快速相对旋转
     val ringMajor = floatArrayOf(0.420f, 0.375f, 0.320f)
     val ringMinor = floatArrayOf(0.145f, 0.120f, 0.098f)
     val baseTilt = floatArrayOf(-24f, 42f, 84f)
     for (index in 0 until LiveOrbMotion.ORBIT_RING_COUNT) {
-        val spin = LiveOrbMotion.ringRotationDegrees(mode, elapsedMs, index)
+        val spin = LiveOrbMotion.ringRotationDegrees(mode, elapsedMs, index, speaking)
         val angle = baseTilt[index] + spin
         val a = unit * ringMajor[index] * scale
         val b = unit * ringMinor[index] * scale
@@ -1147,11 +1071,30 @@ private fun DrawScope.drawStarOrbitOrb(
             else -> palette.ringAlpha
         }.coerceIn(0f, 1f)
         rotate(degrees = angle, pivot = center) {
+            val ringStroke = (unit * (if (index == 0) 0.016f else 0.012f)).coerceAtLeast(1.15.dp.toPx())
             drawOval(
-                color = palette.ring.copy(alpha = ringAlpha),
+                color = palette.ring.copy(alpha = ringAlpha * 0.34f),
                 topLeft = Offset(cx - a, cy - b),
                 size = Size(a * 2f, b * 2f),
-                style = Stroke(width = (unit * (if (index == 0) 0.016f else 0.012f)).coerceAtLeast(1.15.dp.toPx()))
+                style = Stroke(width = ringStroke * 0.85f)
+            )
+            // 彗尾式渐变亮弧，让星轨有金属/星空质感，而不是纯色椭圆线
+            drawOval(
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        palette.ring.copy(alpha = ringAlpha * 0.30f),
+                        palette.ring.copy(alpha = ringAlpha * 0.92f),
+                        palette.satellite.copy(alpha = ringAlpha),
+                        palette.ring.copy(alpha = ringAlpha * 0.72f),
+                        palette.ring.copy(alpha = ringAlpha * 0.20f),
+                        Color.Transparent
+                    ),
+                    center = center
+                ),
+                topLeft = Offset(cx - a, cy - b),
+                size = Size(a * 2f, b * 2f),
+                style = Stroke(width = ringStroke * 1.45f)
             )
             // 星轨上的卫星光点（贴在本轨外侧端点，随轨道一起转）
             val dotCenter = Offset(cx + a * 0.96f, cy)
@@ -1174,13 +1117,49 @@ private fun DrawScope.drawStarOrbitOrb(
         }
     }
 
-    // 3) 中心星球：径向渐变球体 + 亮边 + 左上方高光
+    // 3) 中心星体：日冕 + 十字星芒 + 多层径向渐变星球 + 亮边 + 左上方高光
     val orbR = unit * 0.145f * scale
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(palette.light, palette.mid, palette.deep),
+            colors = listOf(
+                palette.light.copy(alpha = 0.92f),
+                palette.mid.copy(alpha = 0.38f),
+                Color.Transparent
+            ),
+            center = center,
+            radius = orbR * 2.4f
+        ),
+        radius = orbR * 2.4f,
+        center = center
+    )
+    val rayLong = unit * 0.215f * scale * (0.94f + 0.06f * breath)
+    val rayShort = unit * 0.115f * scale
+    val rayWidth = (unit * 0.012f).coerceAtLeast(1.1.dp.toPx())
+    val rayColor = palette.light.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.35f else 0.9f)
+    // 柔光宽线
+    val glowRayColor = palette.glow.copy(alpha = 0.28f)
+    listOf(
+        Offset(cx - rayLong, cy) to Offset(cx + rayLong, cy),
+        Offset(cx, cy - rayLong) to Offset(cx, cy + rayLong)
+    ).forEach { (s, e) -> drawLine(glowRayColor, s, e, strokeWidth = rayWidth * 4.2f, cap = StrokeCap.Round) }
+    val d = rayShort * 0.7071f
+    listOf(
+        Offset(cx - d, cy - d) to Offset(cx + d, cy + d),
+        Offset(cx - d, cy + d) to Offset(cx + d, cy - d)
+    ).forEach { (s, e) -> drawLine(glowRayColor, s, e, strokeWidth = rayWidth * 3f, cap = StrokeCap.Round) }
+    // 细亮星芒
+    listOf(
+        Offset(cx - rayLong, cy) to Offset(cx + rayLong, cy),
+        Offset(cx, cy - rayLong) to Offset(cx, cy + rayLong),
+        Offset(cx - d, cy - d) to Offset(cx + d, cy + d),
+        Offset(cx - d, cy + d) to Offset(cx + d, cy - d)
+    ).forEach { (s, e) -> drawLine(rayColor, s, e, strokeWidth = rayWidth, cap = StrokeCap.Round) }
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White, palette.light, palette.mid, palette.deep, palette.deep.copy(alpha = 0.92f)),
             center = Offset(cx - orbR * 0.34f, cy - orbR * 0.38f),
-            radius = orbR * 1.75f
+            radius = orbR * 1.8f
         ),
         radius = orbR,
         center = center
@@ -1192,9 +1171,14 @@ private fun DrawScope.drawStarOrbitOrb(
         style = Stroke(width = (unit * 0.015f).coerceAtLeast(1.6.dp.toPx()))
     )
     drawCircle(
-        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.46f else 0.68f),
-        radius = orbR * 0.16f,
+        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.46f else 0.78f),
+        radius = orbR * 0.17f,
         center = Offset(cx - orbR * 0.34f, cy - orbR * 0.38f)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = if (mode == LiveVisualMode.PAUSED) 0.28f else 0.42f),
+        radius = orbR * 0.07f,
+        center = Offset(cx - orbR * 0.05f, cy - orbR * 0.56f)
     )
 
     // 4) 状态符号：暂停 / 出错

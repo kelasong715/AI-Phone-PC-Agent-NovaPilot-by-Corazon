@@ -431,74 +431,52 @@ private fun NovaBottomBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xED0A1020))
+            .background(Color(0xF00A1020))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0x444EABFF), Color.Transparent)
-                    )
-                )
+                .background(Color(0x14FFFFFF))
                 .align(Alignment.TopCenter)
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NovaTab.entries.forEach { item ->
                 val isSelected = item == selected
-                val shape = RoundedCornerShape(16.dp)
-                val background: Brush = if (isSelected) {
-                    Brush.horizontalGradient(
-                        listOf(NovaColors.Cyan.copy(alpha = 0.18f), NovaColors.Violet.copy(alpha = 0.18f))
-                    )
-                } else {
-                    SolidColor(Color.Transparent)
-                }
-                Row(
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
-                        .clip(shape)
-                        .background(background)
-                        .border(
-                            1.dp,
-                            if (isSelected) NovaColors.Cyan.copy(alpha = 0.42f) else Color.Transparent,
-                            shape
-                        )
-                        .clickable(role = Role.Tab) { onSelect(item) }
-                        .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Tab) { onSelect(item) },
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
-                            tint = if (isSelected) NovaColors.Cyan else NovaColors.TextMuted,
-                            modifier = Modifier.size(18.dp)
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = if (isSelected) NovaColors.Cyan else NovaColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = item.label,
+                            color = if (isSelected) NovaColors.TextPrimary else NovaColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = item.label,
-                                color = if (isSelected) NovaColors.TextPrimary else NovaColors.TextSecondary,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                            if ((item == NovaTab.CHAT && taskActive && !liveActive) ||
-                                (item == NovaTab.LIVE && liveActive)
-                            ) {
-                                Spacer(Modifier.width(3.dp))
-                                PulsingDot(if (item == NovaTab.LIVE) NovaColors.Violet else NovaColors.Cyan, 4.dp)
-                            }
+                        if ((item == NovaTab.CHAT && taskActive && !liveActive) ||
+                            (item == NovaTab.LIVE && liveActive)
+                        ) {
+                            Spacer(Modifier.width(3.dp))
+                            PulsingDot(if (item == NovaTab.LIVE) NovaColors.Violet else NovaColors.Cyan, 4.dp)
                         }
                     }
                 }

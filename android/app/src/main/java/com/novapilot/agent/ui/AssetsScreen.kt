@@ -247,99 +247,99 @@ fun AssetsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GradientTitle("资源库", fontSize = 25)
-                Spacer(Modifier.width(10.dp))
-                StatusPill("${assets.size} 项", NovaColors.Cyan)
-                Spacer(Modifier.weight(1f))
                 Text(
-                    text = "个人资产",
+                    text = "资源库",
+                    color = NovaColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "${assets.size}",
                     color = NovaColors.TextMuted,
-                    fontSize = 11.5.sp
+                    fontSize = 12.sp
                 )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "保存常用文本资料和图片素材。在对话输入框点书签按钮或输入 @名称 引用，发送时文本自动展开、图片随消息附带；模型也可以自己调用 use_asset 读取。",
-                color = NovaColors.TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
-            Spacer(Modifier.height(10.dp))
-            NovaTextField(
-                value = search,
-                onValueChange = { search = it },
-                label = "搜索资源库",
-                placeholder = "按名称、分类或正文内容搜索",
-                singleLine = true
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlineButton(
-                    text = "新建文本资源",
-                    onClick = { openNew(AssetKind.TEXT) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                    icon = Icons.Rounded.Add,
-                    tint = NovaColors.Cyan,
-                    borderColor = NovaColors.Cyan.copy(alpha = 0.45f),
-                    height = 42.dp
-                )
-                OutlineButton(
-                    text = "新建图片资源",
-                    onClick = { openNew(AssetKind.IMAGE) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                    icon = Icons.Rounded.AddPhotoAlternate,
-                    tint = NovaColors.Violet,
-                    borderColor = NovaColors.Violet.copy(alpha = 0.5f),
-                    height = 42.dp
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlineButton(
-                    text = if (backupBusy) "备份处理中…" else "导出备份 ZIP",
+                Spacer(Modifier.weight(1f))
+                IconButton(
                     onClick = {
-                        if (blockedByTask()) return@OutlineButton
-                        if (assets.isEmpty()) {
-                            showSnackbar("资源库还是空的，没有可导出的资源。")
-                        } else if (!backupBusy) {
-                            exportBackupLauncher.launch(backupFileName())
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy && assets.isNotEmpty(),
-                    icon = Icons.Rounded.Download,
-                    tint = NovaColors.TextSecondary,
-                    borderColor = Color(0x33FFFFFF),
-                    height = 36.dp
-                )
-                OutlineButton(
-                    text = "导入备份 ZIP",
-                    onClick = {
-                        if (blockedByTask()) return@OutlineButton
+                        if (blockedByTask()) return@IconButton
                         if (!backupBusy) {
                             importBackupLauncher.launch(
                                 arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
                             )
                         }
                     },
-                    modifier = Modifier.weight(1f),
                     enabled = !busy,
-                    icon = Icons.Rounded.Upload,
-                    tint = NovaColors.Cyan,
-                    borderColor = NovaColors.Cyan.copy(alpha = 0.35f),
-                    height = 36.dp
-                )
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Upload,
+                        contentDescription = "导入备份 ZIP",
+                        tint = if (!busy) NovaColors.TextSecondary else NovaColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (blockedByTask()) return@IconButton
+                        if (assets.isEmpty()) {
+                            showSnackbar("资源库还是空的，没有可导出的资源。")
+                        } else if (!backupBusy) {
+                            exportBackupLauncher.launch(backupFileName())
+                        }
+                    },
+                    enabled = !busy && assets.isNotEmpty(),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = "导出备份 ZIP",
+                        tint = if (!busy && assets.isNotEmpty()) NovaColors.TextSecondary else NovaColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { openNew(AssetKind.TEXT) },
+                    enabled = !busy,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "新建文本资源",
+                        tint = if (!busy) NovaColors.Cyan else NovaColors.TextMuted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { openNew(AssetKind.IMAGE) },
+                    enabled = !busy,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                        contentDescription = "新建图片资源",
+                        tint = if (!busy) NovaColors.Violet else NovaColors.TextMuted,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
             }
+            Spacer(Modifier.height(4.dp))
+            NovaTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = "搜索",
+                placeholder = "搜索资源",
+                singleLine = true
+            )
             if (categories.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(7.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(end = 8.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -369,26 +369,26 @@ fun AssetsScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                NovaCard(contentPadding = PaddingValues(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = NovaColors.Cyan,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("资源库还是空的", color = NovaColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                "点上方「新建文本资源」或「新建图片资源」添加第一项。添加后在对话里输入 @名称 就能引用，例如：@周报模板 帮我补全本周内容。",
-                                color = NovaColors.TextSecondary,
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = NovaColors.TextMuted,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "还没有资源",
+                        color = NovaColors.TextPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "点右上角 + 新建文本或图片",
+                        color = NovaColors.TextMuted,
+                        fontSize = 11.5.sp
+                    )
                 }
             }
         } else if (filtered.isEmpty()) {
@@ -478,7 +478,7 @@ fun AssetsScreen(
                     onValueChange = { draftName = it.take(AssetItem.MAX_NAME_CHARS) },
                     label = "资源名称 *",
                     placeholder = "例如：周报模板",
-                    supportingText = "${draftName.length}/${AssetItem.MAX_NAME_CHARS} · 对话中用 @${draftName.trim().ifBlank { "名称" }} 引用",
+                    supportingText = "${draftName.length}/${AssetItem.MAX_NAME_CHARS}",
                     enabled = !saving,
                     isError = editorError != null && draftName.isBlank()
                 )
@@ -521,7 +521,7 @@ fun AssetsScreen(
                                 Box {
                                     if (draftContent.isEmpty()) {
                                         Text(
-                                            text = "把常用资料、模板、提示词或背景说明写在这里；对话引用时会把内容展开给模型。",
+                                            text = "输入正文内容…",
                                             color = NovaColors.TextMuted,
                                             fontSize = 13.sp,
                                             lineHeight = 19.sp
@@ -541,7 +541,7 @@ fun AssetsScreen(
                     )
                 } else {
                     Text(
-                        text = "图片素材 *（支持 png/jpg/webp/bmp/gif，以及 Android 9+ 的 heic/heif，最大 12MB）",
+                        text = "图片素材 *",
                         color = NovaColors.TextSecondary,
                         fontSize = 12.sp
                     )
@@ -601,28 +601,31 @@ fun AssetsScreen(
                             height = 40.dp
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = when {
-                                picking -> "正在打开相册…"
-                                stagedImagePath != null -> "已选择新图片，保存后生效"
-                                previewPath.isNullOrBlank() -> "点击从相册选择一张图片"
-                                else -> "可重新选择替换原图片"
-                            },
-                            color = NovaColors.TextMuted,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            modifier = Modifier.weight(1f)
-                        )
+                        val pickHint = when {
+                            picking -> "正在打开相册…"
+                            stagedImagePath != null -> "保存后生效"
+                            else -> ""
+                        }
+                        if (pickHint.isNotEmpty()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = pickHint,
+                                color = NovaColors.TextMuted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     NovaTextField(
                         value = draftContent,
                         onValueChange = { draftContent = it.take(AssetItem.MAX_CONTENT_CHARS) },
-                        label = "图片说明 / 备注（可选）",
-                        placeholder = "例如：这张图是首页设计稿，按钮在右下角",
+                        label = "备注（可选）",
+                        placeholder = "补充图片用途或位置说明",
                         singleLine = false,
                         maxLines = 3,
-                        supportingText = "说明会随图片目录一起给模型参考，方便它理解图片用途",
+                        supportingText = null,
                         enabled = !saving,
                         minHeight = 78.dp
                     )
@@ -702,11 +705,7 @@ fun AssetsScreen(
             },
             text = {
                 Text(
-                    text = if (target.kind == AssetKind.IMAGE) {
-                        "这项资源及其图片副本会被永久删除，无法恢复。已经发送过的对话附件不受影响。"
-                    } else {
-                        "删除后，对话里再输入 @${target.name} 将找不到该资源，且无法恢复。"
-                    },
+                    text = "删除后无法恢复。",
                     color = NovaColors.TextSecondary,
                     fontSize = 13.sp,
                     lineHeight = 19.sp

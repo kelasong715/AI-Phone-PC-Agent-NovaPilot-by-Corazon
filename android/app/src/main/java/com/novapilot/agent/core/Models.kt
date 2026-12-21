@@ -186,9 +186,11 @@ data class AppSettings(
     val liveRealtimeModel: String = DEFAULT_REALTIME_MODEL,
     /** 持续监听麦克风：支持边说边做、随时打断；关闭后只用快速文字指令。 */
     val liveContinuousVoice: Boolean = true,
-    /** 实时语音识别引擎：v1.8.3 起默认内置离线中文（不依赖系统服务），可切回系统语音。 */
+    /** 实时语音识别引擎：默认内置离线中文（不依赖系统服务），可切系统语音或豆包云端流式识别。 */
     val liveVoiceEngine: LiveVoiceEngine = LiveVoiceEngine.OFFLINE,
-    /** 实时模式用系统 TTS 播报关键结果（播报时会自动暂停收音，避免自说自话）。 */
+    /** 火山引擎「豆包流式语音识别模型 2.0」API Key（加密保存在 SecretVault）。 */
+    val liveDoubaoApiKey: String = "",
+    /** 实时模式用系统 TTS 播报关键结果（播报期间保持监听，用户一开口立即打断）。 */
     val liveSpeakReplies: Boolean = true,
     /** 实时模式是否允许 AI 在屏幕上圈点/框选/画箭头辅助说明。 */
     val liveProactiveAnnotate: Boolean = true
@@ -200,6 +202,9 @@ data class AppSettings(
         get() = liveRealtimeApiKey.isNotBlank() &&
             liveRealtimeModel.isNotBlank() &&
             liveRealtimeBaseUrl.isNotBlank()
+
+    val liveDoubaoConfigured: Boolean
+        get() = liveDoubaoApiKey.isNotBlank()
 
     /** 当前生效接口。顶层只读字段始终读取它，写入请用 withSlot / withActiveProfile / switchToSlot。 */
     val activeProfile: ApiProfile
@@ -270,7 +275,8 @@ data class AppSettings(
             liveTransport = LiveTransportMode.COMPAT,
             liveRealtimeBaseUrl = liveRealtimeBaseUrl.trim().ifBlank { DEFAULT_REALTIME_BASE_URL },
             liveRealtimeApiKey = liveRealtimeApiKey.trim(),
-            liveRealtimeModel = liveRealtimeModel.trim().ifBlank { DEFAULT_REALTIME_MODEL }
+            liveRealtimeModel = liveRealtimeModel.trim().ifBlank { DEFAULT_REALTIME_MODEL },
+            liveDoubaoApiKey = liveDoubaoApiKey.trim()
         )
     }
 

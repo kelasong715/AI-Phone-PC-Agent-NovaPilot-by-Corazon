@@ -33,6 +33,9 @@ class SettingsStore(context: Context) {
         if (sanitized.liveRealtimeApiKey != old.liveRealtimeApiKey) {
             runCatching { vault.saveRealtime(sanitized.liveRealtimeApiKey) }
         }
+        if (sanitized.liveDoubaoApiKey != old.liveDoubaoApiKey) {
+            runCatching { vault.saveSpeech(sanitized.liveDoubaoApiKey) }
+        }
         val editor = prefs.edit()
         writeSettings(editor, sanitized)
         editor.apply()
@@ -266,6 +269,7 @@ class SettingsStore(context: Context) {
             liveVoiceEngine = prefs.getString(KEY_LIVE_VOICE_ENGINE, base.liveVoiceEngine.name)
                 ?.let { name -> runCatching { LiveVoiceEngine.valueOf(name) }.getOrNull() }
                 ?: base.liveVoiceEngine,
+            liveDoubaoApiKey = runCatching { vault.loadSpeech() }.getOrDefault(""),
             liveSpeakReplies = prefs.getBoolean(KEY_LIVE_SPEAK_REPLIES, base.liveSpeakReplies),
             liveProactiveAnnotate = prefs.getBoolean(KEY_LIVE_PROACTIVE_ANNOTATE, base.liveProactiveAnnotate)
         )

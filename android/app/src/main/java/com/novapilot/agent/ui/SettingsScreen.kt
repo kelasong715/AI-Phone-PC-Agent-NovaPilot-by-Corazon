@@ -300,15 +300,14 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 10.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = 10.dp, bottom = 4.dp)
         ) {
-            GradientTitle("设置", fontSize = 26)
-            Spacer(Modifier.height(3.dp))
             Text(
-                text = "保存多套大模型接口与自定义备注，一键扫描可用模型；并调整执行步数与安全确认策略",
-                color = NovaColors.TextSecondary,
-                fontSize = 12.5.sp
+                text = "设置",
+                color = NovaColors.TextPrimary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
             )
         }
 
@@ -322,8 +321,7 @@ fun SettingsScreen(
             NovaCard(contentPadding = PaddingValues(15.dp)) {
                 SectionHeader(
                     icon = Icons.Rounded.Key,
-                    title = "API 接口方案",
-                    subtitle = "最多保存 ${AppSettings.MAX_PROFILES} 套接口；备注由你自己起，模型可一键扫描后点选"
+                    title = "API 接口方案"
                 )
                 Spacer(Modifier.height(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,45 +339,28 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(9.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "已保存 ${draft.apiProfiles.size}/${AppSettings.MAX_PROFILES} 套接口",
-                        color = NovaColors.TextMuted,
-                        fontSize = 10.5.sp,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Spacer(Modifier.weight(1f))
                     OutlineButton(
                         text = if (draft.apiProfiles.size >= AppSettings.MAX_PROFILES) "已达上限" else "添加接口",
                         onClick = { addProfileInDraft() },
                         enabled = draft.apiProfiles.size < AppSettings.MAX_PROFILES,
-                        height = 36.dp,
+                        height = 34.dp,
                         tint = NovaColors.Cyan,
                         borderColor = NovaColors.Cyan.copy(alpha = 0.45f),
                         icon = Icons.Rounded.Add
                     )
                 }
-                Spacer(Modifier.height(9.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "正在编辑：${editingProfile.displayName(editingSlot)}",
-                            color = NovaColors.TextSecondary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (editingIsActive) {
-                                "这组接口当前生效，下发任务时会使用它；每套接口的 Key 独立加密保存"
-                            } else {
-                                "修改后点底部「保存设置」；也可以立即设为当前生效"
-                            },
-                            color = NovaColors.TextMuted,
-                            fontSize = 10.5.sp,
-                            lineHeight = 14.5.sp
-                        )
-                    }
+                    Text(
+                        text = "正在编辑：${editingProfile.displayName(editingSlot)}",
+                        color = NovaColors.TextSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (!editingIsActive) {
                         Spacer(Modifier.width(8.dp))
                         OutlineButton(
@@ -388,7 +369,7 @@ fun SettingsScreen(
                                 draft = draft.switchToSlot(editingSlot)
                                 testResult = null
                             },
-                            height = 36.dp,
+                            height = 34.dp,
                             tint = NovaColors.Cyan,
                             borderColor = NovaColors.Cyan.copy(alpha = 0.45f)
                         )
@@ -598,8 +579,7 @@ fun SettingsScreen(
             NovaCard(contentPadding = PaddingValues(15.dp)) {
                 SectionHeader(
                     icon = Icons.Rounded.Shield,
-                    title = "执行与安全",
-                    subtitle = "决定星控能走多远，以及什么时候先问你"
+                    title = "执行与安全"
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -914,7 +894,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
+private fun SectionHeader(icon: ImageVector, title: String, subtitle: String = "") {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -932,7 +912,9 @@ private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = NovaColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = NovaColors.TextMuted, fontSize = 11.sp)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = NovaColors.TextMuted, fontSize = 11.sp)
+            }
         }
     }
 }
@@ -1715,8 +1697,7 @@ private fun UsageStatsCard(
     NovaCard(contentPadding = PaddingValues(15.dp)) {
         SectionHeader(
             icon = Icons.Rounded.Bolt,
-            title = "Token 用量与费用",
-            subtitle = "只在本机统计；今日数据按本机日期自动归零，重启应用不会丢失累计"
+            title = "Token 用量与费用"
         )
         Spacer(Modifier.height(11.dp))
         Row(
@@ -1844,158 +1825,126 @@ private fun LiveSettingsCard(
     val modelName = draft.model.ifBlank { "未填模型" }
     val configured = draft.activeProfile.isConfigured
     val visionReady = draft.visionEnabled
-    NovaCard(contentPadding = PaddingValues(15.dp)) {
-        SectionHeader(
-            icon = Icons.Rounded.GraphicEq,
-            title = "实时互动（Skydive 风格）",
-            subtitle = "只用正常 API 极速循环：复用当前选中的接口与视觉模型，不需要 Realtime Key"
-        )
-        Spacer(Modifier.height(12.dp))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x1A5FE8FF))
-                .border(1.dp, NovaColors.Cyan.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 11.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    tint = NovaColors.Cyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = "当前接口（实时互动直接使用）",
-                    color = NovaColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                StatusPill(
-                    text = if (visionReady) "视觉已开" else "视觉未开",
-                    color = if (visionReady) NovaColors.Success else NovaColors.Warning
-                )
-            }
-            Spacer(Modifier.height(7.dp))
-            Text(
-                text = "$profileName · $modelName",
-                color = NovaColors.TextPrimary,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp
+    var showDoubaoKey by remember { mutableStateOf(false) }
+    NovaCard(contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.GraphicEq,
+                contentDescription = null,
+                tint = NovaColors.Cyan,
+                modifier = Modifier.size(18.dp)
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
-                text = when {
-                    !configured && !visionReady -> "这套接口还未填完整，且没有打开视觉模式；请先在「接口配置」里补全并开启视觉。"
-                    !configured -> "这套接口还未填完整，请先在「接口配置」里填写 API Key、地址与模型。"
-                    !visionReady -> "这套接口还没打开视觉模式；实时互动需要看屏幕，请先在「接口配置」里打开「视觉模式」。"
-                    else -> "实时互动与普通任务是同一套 Base URL / API Key / 模型；切到更快或更便宜的那套接口，实时互动也会跟着切换。"
-                },
-                color = if (!configured || !visionReady) NovaColors.Warning else NovaColors.TextSecondary,
-                fontSize = 11.sp,
-                lineHeight = 15.5.sp
+                text = "实时互动",
+                color = NovaColors.TextPrimary,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            StatusPill(
+                text = if (configured && visionReady) "接口就绪" else "需配置接口",
+                color = if (configured && visionReady) NovaColors.Success else NovaColors.Warning
             )
         }
-
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
-            text = "运行与思考逻辑：每轮携带最近 8 条短动作与压缩后的工具反馈；动作后先短等，再每 55ms 观察控件树，界面一变立刻进入下一轮；瞬时网络错误用 350→700→1400ms 短退避。动效参考星轨：中心星球 + 三条椭圆星轨；倾听时星轨静止、整颗星轨球呼吸式放大缩小（播报转紫且呼吸更快），连接/思考/执行时三条星轨以 2s/3s/4s 周期相反方向相对旋转。悬浮球为左上角 64dp 透明小球（可拖动、单击打开实时页），不再使用占视野的对话框/胶囊面板。语音：v1.8.3 起默认使用内置离线中文（Vosk 中文小模型，不依赖系统语音服务，荣耀/华为等没有 Google 语音服务的手机也能用）；也可切到系统语音（SpeechRecognizer，带三段看门狗与自动重建）。实时开麦时前台服务会升级为麦克风类型，切到别的 App 也能继续收音。",
-            color = NovaColors.TextMuted,
-            fontSize = 11.sp,
-            lineHeight = 15.5.sp
+            text = "$profileName · $modelName" + when {
+                !configured -> " · 请先补全接口 Key / 地址 / 模型"
+                !visionReady -> " · 请在接口配置里打开视觉模式"
+                else -> ""
+            },
+            color = if (!configured || !visionReady) NovaColors.Warning else NovaColors.TextSecondary,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp
         )
 
-        Spacer(Modifier.height(12.dp))
-        GlassDivider()
-        Spacer(Modifier.height(12.dp))
-                ToggleSettingRow(
+        Spacer(Modifier.height(8.dp))
+        ToggleSettingRow(
             icon = Icons.Rounded.GraphicEq,
             title = "持续语音监听（边说边做）",
-            description = "持续收音并自动断句：一句话还没说完时先识别到的稳定内容会立即执行，后续说完若意思变化会自动打断并重规划。默认使用内置离线中文识别，不依赖系统语音服务（首次加载会解压约 68MB 模型，之后秒开）；实时开麦时会把前台服务切换为麦克风类型，切到其他 App 也能继续收音。首次开启会申请麦克风权限。",
+            description = "持续收音、自动断句；随时开口可打断星控播报。",
             checked = draft.liveContinuousVoice,
             accent = NovaColors.Cyan,
             onCheckedChange = { enabled -> onUpdate { it.copy(liveContinuousVoice = enabled) } }
         )
         if (draft.liveContinuousVoice) {
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = "语音识别引擎",
-                color = NovaColors.TextPrimary,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 LiveVoiceEngine.values().forEach { engine ->
                     val selected = draft.liveVoiceEngine == engine
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) Color(0x265FE8FF) else Color(0x0AFFFFFF))
                             .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) NovaColors.Cyan else Color(0x22FFFFFF),
-                                shape = RoundedCornerShape(12.dp)
+                                width = if (selected) 1.2.dp else 1.dp,
+                                color = if (selected) NovaColors.Cyan else Color(0x1FFFFFFF),
+                                shape = RoundedCornerShape(10.dp)
                             )
                             .clickable { onUpdate { it.copy(liveVoiceEngine = engine) } }
-                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = engine.label,
-                            color = if (selected) NovaColors.Cyan else NovaColors.TextPrimary,
+                            text = engine.shortLabel,
+                            color = if (selected) NovaColors.Cyan else NovaColors.TextSecondary,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = engine.description,
-                            color = NovaColors.TextSecondary,
-                            fontSize = 10.5.sp,
-                            lineHeight = 14.5.sp
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "当前选择：" + draft.liveVoiceEngine.label + "。切换后保存并重新进入实时互动即可生效。",
+                text = draft.liveVoiceEngine.description,
                 color = NovaColors.TextMuted,
                 fontSize = 10.5.sp,
                 lineHeight = 15.sp
             )
+            if (draft.liveVoiceEngine == LiveVoiceEngine.DOUBAO) {
+                Spacer(Modifier.height(8.dp))
+                NovaTextField(
+                    value = draft.liveDoubaoApiKey,
+                    onValueChange = { value -> onUpdate { it.copy(liveDoubaoApiKey = value.trim()) } },
+                    label = "豆包语音 API Key",
+                    placeholder = "粘贴火山引擎控制台的 API Key",
+                    supportingText = "接口已内置：${LiveVoiceEngine.DOUBAO_REALTIME_ENDPOINT}\n模型：${LiveVoiceEngine.DOUBAO_REALTIME_MODEL} · 需开通「豆包流式语音识别模型 2.0」",
+                    visualTransformation = if (showDoubaoKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showDoubaoKey = !showDoubaoKey }) {
+                            Icon(
+                                imageVector = if (showDoubaoKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (showDoubaoKey) "隐藏 Key" else "显示 Key",
+                                tint = NovaColors.TextSecondary
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+            }
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(8.dp))
         ToggleSettingRow(
             icon = Icons.Rounded.Bolt,
             title = "语音播报关键结果",
-            description = "任务完成、向你提问或需要确认时用系统 TTS 简短播报；播报期间会自动暂停收音，避免把星控自己的声音当成指令。",
+            description = "播报时你随时开口就能打断，星控立刻停下听你说。",
             checked = draft.liveSpeakReplies,
             accent = NovaColors.Violet,
             onCheckedChange = { enabled -> onUpdate { it.copy(liveSpeakReplies = enabled) } }
         )
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(8.dp))
         ToggleSettingRow(
             icon = Icons.Rounded.Image,
             title = "屏幕实时标注",
-            description = "允许模型在实时模式里用 annotate 动作在当前屏幕圈出目标、画出箭头或标点并附短文字；标注只是提示层，不会拦截触摸，也会按设置时间自动消失。",
+            description = "在屏幕上圈目标、画箭头或标点，不拦截触摸。",
             checked = draft.liveProactiveAnnotate,
             accent = NovaColors.Pink,
             onCheckedChange = { enabled -> onUpdate { it.copy(liveProactiveAnnotate = enabled) } }
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "提示：以上开关保存后立即生效；实时页会直接显示当前使用的接口与模型。",
-            color = NovaColors.TextMuted,
-            fontSize = 10.5.sp,
-            lineHeight = 15.sp
         )
     }
 }

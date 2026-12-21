@@ -57,6 +57,7 @@ class VoskVoiceRecognizer(
     private var lastPartial: String = ""
     private var listeningFlag: Boolean = false
     private var lastReportedError: String = ""
+    private var pendingPreroll: ShortArray? = null
 
     override fun start() {
         mainHandler.post {
@@ -115,11 +116,24 @@ class VoskVoiceRecognizer(
         }
     }
 
+    override fun resumeWithPreroll(preroll: ShortArray?) {
+        mainHandler.post {
+            if (!wanted) return@post
+            paused = false
+            generation += 1
+            pendingPreroll = preroll?.takeIf { it.isNotEmpty() }
+            clearError()
+            stopAudio()
+            if (VoiceModelStore.get() != null) startAudioInternal(generation) else prepareModel()
+        }
+    }
+
     override fun stop() {
         mainHandler.post {
             wanted = false
             paused = false
             generation += 1
+            pendingPreroll = null
             stopAudio()
             setListening(false)
         }
@@ -239,6 +253,18 @@ class VoskVoiceRecognizer(
         try {
             if (rec == null) throw IllegalStateException("离线识别器未初始化")
             if (!alive(gen)) return
+            // 语音打断时带回用户开口前约 500ms 的预卷，重置识别器后先喂进去，避免第一句话被吞掉。
+            val preroll = pendingPreroll
+            pendingPreroll = null
+            if (preroll != null && preroll.isNotEmpty()) {
+                var offset = 0
+                while (offset < preroll.size && alive(gen)) {
+                    val len = minOf(CHUNK_SAMPLES, preroll.size - offset)
+                    val chunk = preroll.copyOfRange(offset, offset + len)
+                    runCatching { rec.acceptWaveForm(chunk, len) }
+                    offset += len
+                }
+            }
             mainHandler.post {
                 if (alive(gen)) {
                     retryCount = 0

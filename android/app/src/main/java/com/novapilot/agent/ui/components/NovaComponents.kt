@@ -155,19 +155,17 @@ fun StarLogo(size: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun NovaCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(12.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var cardModifier = modifier
         .fillMaxWidth()
         .clip(NovaCardShape)
-        .background(Brush.verticalGradient(listOf(NovaColors.CardTop, NovaColors.CardBottom)))
+        .background(Brush.verticalGradient(listOf(Color(0xCC121C31), Color(0xCC0C1425))))
         .border(
             width = 1.dp,
-            brush = Brush.linearGradient(
-                listOf(Color(0x4D5FE8FF), Color(0x1FFFFFFF), Color(0x338B7CFF))
-            ),
+            color = Color(0x1AFFFFFF),
             shape = NovaCardShape
         )
     if (onClick != null) {
@@ -186,9 +184,9 @@ fun GradientButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    height: Dp = 52.dp
+    height: Dp = 48.dp
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val background = if (enabled) {
         Brush.horizontalGradient(NovaGradients.primary)
     } else {
@@ -231,16 +229,16 @@ fun OutlineButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     tint: Color = NovaColors.TextPrimary,
-    borderColor: Color = Color(0x44FFFFFF),
-    height: Dp = 46.dp
+    borderColor: Color = Color(0x2EFFFFFF),
+    height: Dp = 42.dp
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = modifier
             .height(height)
             .clip(shape)
-            .background(Color(0x14FFFFFF))
-            .border(1.dp, if (enabled) borderColor else Color(0x22FFFFFF), shape)
+            .background(Color(0x0FFFFFFF))
+            .border(1.dp, if (enabled) borderColor else Color(0x1AFFFFFF), shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -275,9 +273,8 @@ fun StatusPill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .background(color.copy(alpha = 0.13f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showDot) {
@@ -289,7 +286,7 @@ fun StatusPill(
             )
             Spacer(Modifier.width(5.dp))
         }
-        Text(text = text, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text = text, color = color, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

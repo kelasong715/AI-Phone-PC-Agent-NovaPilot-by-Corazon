@@ -13,10 +13,11 @@ class LocalVoiceV183Test {
     @Test
     fun offlineEngineIsDefaultAndSelectable() {
         assertEquals(LiveVoiceEngine.OFFLINE, AppSettings().liveVoiceEngine)
-        assertEquals(listOf(LiveVoiceEngine.OFFLINE, LiveVoiceEngine.SYSTEM), LiveVoiceEngine.values().toList())
+        assertEquals(listOf(LiveVoiceEngine.OFFLINE, LiveVoiceEngine.SYSTEM, LiveVoiceEngine.DOUBAO), LiveVoiceEngine.values().toList())
         assertTrue(LiveVoiceEngine.OFFLINE.label.contains("离线中文"))
         assertTrue(LiveVoiceEngine.OFFLINE.description.contains("Vosk"))
         assertTrue(LiveVoiceEngine.SYSTEM.label.contains("系统语音"))
+        assertTrue(LiveVoiceEngine.DOUBAO.label.contains("豆包"))
     }
 
     @Test

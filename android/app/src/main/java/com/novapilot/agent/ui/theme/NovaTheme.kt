@@ -40,8 +40,8 @@ object NovaGradients {
     val verticalBrush: Brush get() = Brush.verticalGradient(primary)
 }
 
-val NovaCardShape = RoundedCornerShape(22.dp)
-val NovaFieldShape = RoundedCornerShape(14.dp)
+val NovaCardShape = RoundedCornerShape(16.dp)
+val NovaFieldShape = RoundedCornerShape(12.dp)
 
 private val NovaColorScheme = darkColorScheme(
     primary = NovaColors.Cyan,

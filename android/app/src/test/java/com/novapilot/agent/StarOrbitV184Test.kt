@@ -7,23 +7,29 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v1.8.4：星轨星球悬浮球动效——倾听只呼吸（星轨静止），思考/干活各星轨相对旋转。 */
+/** v1.8.5：星轨星球悬浮球动效——倾听呼吸且星轨慢转，思考/干活星轨快速相对旋转。 */
 class StarOrbitV184Test {
 
     @Test
-    fun listeningAndOtherStatesKeepAllOrbitsStill() {
-        val modes = listOf(
-            LiveVisualMode.LISTENING,
-            LiveVisualMode.IDLE,
-            LiveVisualMode.PAUSED,
-            LiveVisualMode.ERROR
-        )
-        for (mode in modes) {
+    fun listeningSlowlyRotatesWhileOtherStatesStayStill() {
+        for (mode in listOf(LiveVisualMode.IDLE, LiveVisualMode.PAUSED, LiveVisualMode.ERROR)) {
             for (ring in 0 until LiveOrbMotion.ORBIT_RING_COUNT) {
                 assertEquals(0f, LiveOrbMotion.ringRotationDegrees(mode, 0L, ring), 0.0001f)
                 assertEquals(0f, LiveOrbMotion.ringRotationDegrees(mode, 777L, ring), 0.0001f)
                 assertEquals(0f, LiveOrbMotion.ringRotationDegrees(mode, 12345L, ring), 0.0001f)
             }
+        }
+        assertTrue(LiveOrbMotion.rotates(LiveVisualMode.LISTENING))
+        for (ring in 0 until LiveOrbMotion.ORBIT_RING_COUNT) {
+            val slow = LiveOrbMotion.ringRotationDegrees(LiveVisualMode.LISTENING, 1000L, ring)
+            val fast = LiveOrbMotion.ringRotationDegrees(LiveVisualMode.WORKING, 1000L, ring)
+            assertNotEquals(0f, slow, 0.0001f)
+            // 倾听时 1 秒内最多转 30°（12s～20s 慢周期），远慢于思考时的 2s～4s 周期
+            assertTrue("慢转角度应很小: $slow", kotlin.math.abs(slow) in 1f..40f)
+            assertTrue("思考应明显快于倾听", kotlin.math.abs(fast) > kotlin.math.abs(slow) * 3f)
+            // 播报时星轨也转，且略快于安静倾听
+            val speaking = LiveOrbMotion.ringRotationDegrees(LiveVisualMode.LISTENING, 1000L, ring, speaking = true)
+            assertTrue(kotlin.math.abs(speaking) > kotlin.math.abs(slow))
         }
     }
 

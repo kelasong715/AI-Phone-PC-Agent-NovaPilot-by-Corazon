@@ -2,6 +2,25 @@
 
 本项目从 Windows 与 Android 双端分别迭代后合并为单仓库。版本号按端独立演进：同一功能以先落地的端为准，另一端在后续版本对齐。
 
+## [Android v1.8.5] — 2026-12-21
+
+### 新增 / 前端减法、星空星轨悬浮球控制面板、豆包流式语音、语音打断与屏幕纠错
+
+- **全应用前端减法（功能不变）**：此前已把全局卡片/状态胶囊/底部导航变扁平，精简聊天欢迎页、实时页、操控中心、资源库与设置页；本轮继续清理 `ui/SettingsScreen.kt` 剩余 `SectionHeader` 副标题（空副标题不再渲染），并将 `LiveSettingsCard` 整段重写为极简卡片（无标题长说明，三引擎 Compact 选择，选中豆包时显示 API Key 密码输入与预填地址说明）。
+- **星轨悬浮球视觉升级** `accessibility/LiveHudOverlay.kt`：72dp 窗口（x=4dp / y=30dp），加入星空底、星尘、十字星芒、日冕、多层径向渐变中心星体与高光、三条椭圆星轨彗尾 SweepGradient 亮弧、轨道星尘、卫星拖尾与星芒，前半圈压在星体前；`ui/LiveScreen.kt` 大球同步升级。
+- **星轨动效语义** `core/LiveModels.kt`：`LiveOrbMotion` 改为倾听也慢转（12s/16s/20s、正反交替），播报 9s/12s/15s 略快，思考仍为 2s/3s/4s 快转；倾听呼吸 0.94–1.05（1800ms）、播报 0.95–1.06（1300ms）；`ringRotationDegrees` 增加可选 `speaking` 参数；`LiveScreen` 时钟改为 720000ms 公倍数。
+- **点击悬浮球展开控制面板**：`Callbacks` 改为 `onTogglePause / onStopLive`；单击不再发 `EXTRA_OPEN_LIVE` 跳 App，而是在球下展开 108×88dp 深色玻璃面板（暂停/继续、停止，8s/14s 自动收起）；`NovaAccessibilityService` 接线到 `pauseOrResumeLive()` 与 `stopLive(...)`。
+- **豆包流式语音识别**：`core/LiveModels.kt` 新增 `LiveVoiceEngine.DOUBAO` 与预填常量（`wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime`、`seed-asr-realtime-2.0`、`delay=high`、16k、VAD 800ms）；新增 `core/DoubaoVoiceRecognizer.kt`（OkHttp WebSocket、`X-Api-Key` 握手、`session.create`、`input_audio_buffer.append`、partial/completed/error/closed、重试 2 次、鉴权失败 `onFatal`、`pause/resume/stop/restart/resumeWithPreroll`）；`AppSettings.liveDoubaoApiKey/liveDoubaoConfigured`、`SecretVault.KEY_SPEECH_SECRET`、`SettingsStore` 保存/读取；`LiveController` 新增有效引擎解析与回退（未填 Key 或 `onFatal` 时当前会话自动回退离线，不改设置）；设置页新增豆包选项与 Key 输入。
+- **屏幕内容纠错**：新增 `core/ScreenContextCorrector.kt`（动作语境窗口 + 同音/编辑距离、停用词、量词保护、ICU 拼音转换）与 `accessibility/ScreenTextCollector.kt`（BFS 收集可见短文本）；`LiveController` 每 800ms 刷新屏幕词表，partial/final 先纠错（「一家」→「李嘉」），变化时日志提示。
+- **语音打断 TTS**：新增 `core/BargeInDetector.kt`（`VOICE_COMMUNICATION` + AEC/降噪、700ms 预热测回声峰值、阈值 `max(2600, echoPeak×1.75)`、连续 3 个 100ms 窗口、500ms 预卷）；`LiveVoiceInput.resumeWithPreroll`、`VoskVoiceRecognizer` 预卷喂入；`LiveController` 播报时启动打断监听而非只暂停收音，触发后停 TTS、恢复收音并带预卷，另加 3.5 秒 TTS 回声文本护栏（长句重合丢弃，短命令放行）；`submitInstructionInternal`/`pauseLive` 开头立即打断 TTS。
+- **构建配置**：`versionCode 17` / `versionName 1.8.5`；新增 `com.squareup.okhttp3:okhttp:4.12.0`（仅豆包流式语音 WebSocket 使用）。
+
+### 测试与构建
+
+- 更新 `StarOrbitV184Test`、`LiveVoiceV182Test`、`LocalVoiceV183Test`；新增 `V185FeatureTest` 5 项（豆包配置默认值/sanitize、屏幕纠错「一家→李嘉」、普通短语/量词保护、已正确文本不变、候选提取与 Levenshtein）；合计 **29 个测试类 / 284 项通过 / 0 失败 / 0 跳过**。
+- 执行 `testDebugUnitTest lintDebug assembleDebug assembleRelease` 成功；Lint 0 错误 / 2 个说明性警告（`ObsoleteSdkInt`、`ChromeOsAbiSupport`）；修复本轮新增的 2 条 `DrawAllocation`（`onDraw` 复用成员数组）；release APK `60,959,557` 字节 SHA-256 `e47cab9ebf321a781c9f8649deccd4ebd25af0929bd8422ffafbf249b595974c`，debug APK `67,701,569` 字节 SHA-256 `c09aeb4d3dbcf7f8a89e46598924513503c1c478c8e8d81f1e920765a870256a`；v2 签名与历史版本同一证书。
+- **未做真机验收，且用户尚未提供豆包 API Key**：悬浮球星空观感与点击面板、豆包 WebSocket 云端识别、语音打断阈值（回声误触发/打断灵敏度）、无障碍屏幕纠错实际效果均需在荣耀真机上实测；豆包不可用时自动回退离线为合理默认实现。
+
 ## [Android v1.8.4] — 2026-12-21
 
 ### 重做 / 实时悬浮 UI 改为「星球 + 星轨」小球，不再使用对话框式面板

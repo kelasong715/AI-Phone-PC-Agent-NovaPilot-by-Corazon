@@ -21,18 +21,31 @@ enum class LiveTransportMode(val label: String, val shortLabel: String, val summ
     )
 }
 
-/** 实时语音识别引擎：内置离线中文（Vosk，不依赖系统服务，默认）/ 系统语音（SpeechRecognizer）。 */
+/** 实时语音识别引擎：豆包云端（最准）/ 内置离线中文（Vosk，不依赖系统服务）/ 系统语音（SpeechRecognizer）。 */
 enum class LiveVoiceEngine(val label: String, val shortLabel: String, val description: String) {
     OFFLINE(
-        "内置离线中文（推荐）",
+        "内置离线中文",
         "离线中文",
         "内置 Vosk 中文小模型，不依赖系统语音服务，荣耀/华为等没有 Google 语音服务的手机也能持续听中文；首次会解压约 68MB 模型。"
     ),
     SYSTEM(
-        "系统语音（兼容）",
         "系统语音",
-        "调用手机系统 SpeechRecognizer；部分国产 ROM 没有可用语音服务或会报错误码 8/11，遇到时请切回内置离线中文。"
-    )
+        "系统语音",
+        "调用手机系统 SpeechRecognizer；部分国产 ROM 没有可用语音服务或会报错误码 8/11，遇到时请切到豆包云端或离线中文。"
+    ),
+    DOUBAO(
+        "豆包流式语音识别 2.0",
+        "豆包云端",
+        "火山引擎豆包流式语音识别模型 2.0，中文识别最准、支持随时语音打断；需要联网并填写 API Key，后付费约 1 元/小时（以控制台为准）。"
+    );
+
+    companion object {
+        const val DOUBAO_REALTIME_ENDPOINT = "wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime"
+        const val DOUBAO_REALTIME_MODEL = "seed-asr-realtime-2.0"
+        const val DOUBAO_REALTIME_DELAY = "high"
+        const val DOUBAO_SAMPLE_RATE = 16000
+        const val DOUBAO_SILENCE_DURATION_MS = 800
+    }
 }
 
 /** 动效状态：待机 / 倾听（含播报）/ 干活（连接、思考、执行统一为一套干活动效）/ 暂停 / 出错。 */
@@ -46,23 +59,25 @@ enum class LiveVisualMode {
 
 /**
  * 星轨星球核心 / 倾听呼吸 / 思考旋转的动效参数（纯 Kotlin、可单测）：
- * - 倾听（含播报）：不旋转，只做呼吸式微放大/微缩小；
- * - 干活（连接/思考/执行）：持续旋转，并叠加很轻的呼吸脉冲；
- * - 待机：缓慢呼吸；暂停/出错：静止并降低幅度。
+ * - 倾听：整颗球做呼吸式放大/缩小，同时星轨以很慢的速度持续旋转；
+ * - 播报：呼吸略快，星轨同样慢转（略快于倾听）；
+ * - 思考：星轨以明显更快的速度相对旋转，并叠加很轻的呼吸脉冲；
+ * - 待机：极缓慢呼吸；暂停/出错：静止并降低幅度。
  */
 object LiveOrbMotion {
     const val WORKING_ROTATION_PERIOD_MS = 2400
+    const val LISTENING_ROTATION_PERIOD_MS = 12000
     const val WORKING_BREATH_PERIOD_MS = 1500
-    const val LISTENING_BREATH_PERIOD_MS = 1500
-    const val SPEAKING_BREATH_PERIOD_MS = 1150
+    const val LISTENING_BREATH_PERIOD_MS = 1800
+    const val SPEAKING_BREATH_PERIOD_MS = 1300
     const val IDLE_BREATH_PERIOD_MS = 2600
     const val PAUSED_BREATH_PERIOD_MS = 2600
     const val ERROR_BREATH_PERIOD_MS = 1800
 
-    const val LISTENING_MIN_SCALE = 0.96f
-    const val LISTENING_MAX_SCALE = 1.035f
-    const val SPEAKING_MIN_SCALE = 0.97f
-    const val SPEAKING_MAX_SCALE = 1.055f
+    const val LISTENING_MIN_SCALE = 0.94f
+    const val LISTENING_MAX_SCALE = 1.05f
+    const val SPEAKING_MIN_SCALE = 0.95f
+    const val SPEAKING_MAX_SCALE = 1.06f
     const val WORKING_MIN_SCALE = 0.99f
     const val WORKING_MAX_SCALE = 1.025f
     const val IDLE_MIN_SCALE = 0.985f
@@ -71,25 +86,43 @@ object LiveOrbMotion {
     const val ERROR_MIN_SCALE = 0.955f
     const val ERROR_MAX_SCALE = 0.98f
 
-    /** v1.8.4 星轨：三条星轨在“思考/干活”时各自以不同周期、相反方向相对旋转。 */
+    /** 思考时三条星轨各自以不同周期、相反方向相对旋转。 */
     val WORKING_ORBIT_PERIODS_MS = intArrayOf(2000, 3000, 4000)
+    /** 倾听（说话）时星轨仍慢慢转动，让球体看起来是“活着”的。 */
+    val LISTENING_ORBIT_PERIODS_MS = intArrayOf(12000, 16000, 20000)
+    /** 播报时比倾听略快一点，但仍明显慢于思考。 */
+    val SPEAKING_ORBIT_PERIODS_MS = intArrayOf(9000, 12000, 15000)
     const val ORBIT_RING_COUNT = 3
 
-    fun rotates(mode: LiveVisualMode): Boolean = mode == LiveVisualMode.WORKING
+    fun rotates(mode: LiveVisualMode): Boolean =
+        mode == LiveVisualMode.WORKING || mode == LiveVisualMode.LISTENING
 
-    fun rotationPeriodMs(mode: LiveVisualMode): Int =
-        if (rotates(mode)) WORKING_ROTATION_PERIOD_MS else 0
+    fun rotationPeriodMs(mode: LiveVisualMode): Int = when (mode) {
+        LiveVisualMode.WORKING -> WORKING_ROTATION_PERIOD_MS
+        LiveVisualMode.LISTENING -> LISTENING_ROTATION_PERIOD_MS
+        else -> 0
+    }
 
     /**
      * 单条星轨相对初始倾角的旋转角度（度）：
-     * - 只有思考/干活（WORKING）时才旋转，且三条轨道周期不同（2s / 3s / 4s）、方向正反交替，
-     *   形成“各个星轨之间在相对旋转”的视觉效果；
-     * - 倾听/播报（LISTENING）及其他状态恒为 0：不旋转，只靠整体呼吸放大缩小表达正在接收语音。
+     * - 思考/干活（WORKING）：三条轨道周期 2s / 3s / 4s、正反交替，肉眼可见的快速相对旋转；
+     * - 倾听/播报（LISTENING）：星轨以 12s～20s 的慢周期轻轻转动（播报略快）；
+     * - 其余状态恒为 0。
      */
-    fun ringRotationDegrees(mode: LiveVisualMode, elapsedMs: Long, ringIndex: Int): Float {
+    fun ringRotationDegrees(
+        mode: LiveVisualMode,
+        elapsedMs: Long,
+        ringIndex: Int,
+        speaking: Boolean = false
+    ): Float {
         if (!rotates(mode)) return 0f
         val index = ringIndex.coerceIn(0, ORBIT_RING_COUNT - 1)
-        val period = WORKING_ORBIT_PERIODS_MS[index].toLong()
+        val periods = when (mode) {
+            LiveVisualMode.WORKING -> WORKING_ORBIT_PERIODS_MS
+            LiveVisualMode.LISTENING -> if (speaking) SPEAKING_ORBIT_PERIODS_MS else LISTENING_ORBIT_PERIODS_MS
+            else -> return 0f
+        }
+        val period = periods[index].toLong()
         val wrapped = ((elapsedMs % period) + period) % period
         val direction = if (index % 2 == 0) 1f else -1f
         return direction * wrapped.toFloat() / period.toFloat() * 360f
