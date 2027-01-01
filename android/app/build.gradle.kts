@@ -103,7 +103,7 @@ dependencies {
     // v1.8.3 起内置离线中文语音识别（Vosk 0.3.75 + vosk-model-small-cn-0.22，Apache-2.0）
     implementation("com.alphacephei:vosk-android:0.3.75")
     // v1.8.5 起接入火山引擎豆包流式语音识别 2.0（WebSocket）
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
